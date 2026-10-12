@@ -1,0 +1,165 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// UserAccount schema with Role and Status
+model UserAccount {
+  id           String          @id @default(uuid())
+  email        String          @unique
+  passwordHash String
+  name         String
+  role         String          @default("STUDENT") // "STUDENT" | "ADMIN"
+  status       String          @default("ACTIVE")  // "ACTIVE" | "INACTIVE" | "BANNED"
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  studentProfile      StudentProfile?
+  createdScholarships Scholarship[]        @relation("ScholarshipAuthor")
+  trackers            ApplicationTracker[]
+  reminders           Reminder[]
+
+  // Phase 4 Community Relations
+  forumPosts          ForumPost[]
+  comments            Comment[]
+  sentMessages        PrivateMessage[]     @relation("SentMessages")
+  receivedMessages    PrivateMessage[]     @relation("ReceivedMessages")
+}
+
+// StudentProfile
+model StudentProfile {
+  id            String      @id @default(uuid())
+  userId        String      @unique
+  user          UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gwa           Float?
+  university    String?
+  program       String?
+  city          String?
+  incomeBracket String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+// Scholarship with Draft/Publish status
+model Scholarship {
+  id              String         @id @default(uuid())
+  title           String
+  provider        String
+  description     String
+  awardAmount     String?
+  deadlineDate    DateTime?
+  applicationLink String
+  status          String         @default("DRAFT") // "DRAFT" | "PUBLISHED"
+  authorId        String
+  author          UserAccount    @relation("ScholarshipAuthor", fields: [authorId], references: [id])
+  criteria        MatchCriteria?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  trackers        ApplicationTracker[]
+  reminders       Reminder[]
+}
+
+// MatchCriteria
+model MatchCriteria {
+  id               String      @id @default(uuid())
+  scholarshipId    String      @unique
+  scholarship      Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+  minGwa           Float?
+  targetUniversity String?
+  targetProgram    String?
+  targetCity       String?
+  maxIncomeBracket String?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+}
+
+// ApplicationTracker for students tracking specific scholarships
+model ApplicationTracker {
+  id                 String          @id @default(uuid())
+  userId             String
+  user               UserAccount     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scholarshipId      String
+  scholarship        Scholarship     @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+  status             String          @default("IN_PROGRESS") // "NOT_STARTED" | "IN_PROGRESS" | "SUBMITTED"
+  progressPercentage Float           @default(0.0)
+  checklistItems     ChecklistItem[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@unique([userId, scholarshipId])
+}
+
+// ChecklistItem for requirements
+model ChecklistItem {
+  id          String             @id @default(uuid())
+  trackerId   String
+  tracker     ApplicationTracker @relation(fields: [trackerId], references: [id], onDelete: Cascade)
+  title       String
+  isCompleted Boolean            @default(false)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+}
+
+// Reminder for deadline tracking
+model Reminder {
+  id               String      @id @default(uuid())
+  userId           String
+  user             UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scholarshipId    String
+  scholarship      Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+  notificationDate DateTime
+  message          String
+  isSent           Boolean     @default(false)
+  sentAt           DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+}
+
+// ForumPost with upvoting, resolved status, and anonymity
+model ForumPost {
+  id          String      @id @default(uuid())
+  authorId    String
+  author      UserAccount @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  title       String
+  content     String
+  imageUrl    String?
+  isAnonymous Boolean     @default(false)
+  isResolved  Boolean     @default(false)
+  upvotes     Int         @default(0)
+  comments    Comment[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+// Comment on ForumPost
+model Comment {
+  id          String      @id @default(uuid())
+  postId      String
+  post        ForumPost   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId    String
+  author      UserAccount @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  content     String
+  isAnonymous Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+// PrivateMessage with anonymity option
+model PrivateMessage {
+  id          String      @id @default(uuid())
+  senderId    String
+  sender      UserAccount @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId  String
+  receiver    UserAccount @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  subject     String
+  content     String
+  isAnonymous Boolean     @default(false)
+  isRead      Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}

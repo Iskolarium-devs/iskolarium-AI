@@ -1,0 +1,128 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
+
+const DEFAULT_CHECKLIST_REQUIREMENTS = [
+  "Certificate of Registration / Enrollment",
+  "Certified True Copy of Grades / Transcript (TOR)",
+  "Certificate of Good Moral Character",
+  "Income Tax Return (ITR) or Certificate of Indigency",
+  "Completed Application Form & 2x2 ID Photo",
+];
+
+// GET /api/trackers - List student's tracked applications
+export async function GET() {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const trackers = await prisma.applicationTracker.findMany({
+      where: { userId: user.id },
+      include: {
+        scholarship: {
+          select: {
+            id: true,
+            title: true,
+            provider: true,
+            deadlineDate: true,
+            awardAmount: true,
+            applicationLink: true,
+          },
+        },
+        checklistItems: {
+          orderBy: { createdAt: "asc" },
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+    });
+
+    return NextResponse.json({ trackers });
+  } catch (error) {
+    console.error("List trackers error:", error);
+    return NextResponse.json({ error: "Failed to fetch tracked applications" }, { status: 500 });
+  }
+}
+
+// POST /api/trackers - Start tracking a scholarship
+export async function POST(req: Request) {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { scholarshipId, customChecklist } = await req.json();
+    if (!scholarshipId) {
+      return NextResponse.json({ error: "Scholarship ID is required" }, { status: 400 });
+    }
+
+    // Verify scholarship exists
+    const scholarship = await prisma.scholarship.findUnique({
+      where: { id: scholarshipId },
+    });
+    if (!scholarship) {
+      return NextResponse.json({ error: "Scholarship not found" }, { status: 404 });
+    }
+
+    // Check if already tracking
+    const existing = await prisma.applicationTracker.findUnique({
+      where: {
+        userId_scholarshipId: {
+          userId: user.id,
+          scholarshipId,
+        },
+      },
+      include: { checklistItems: true },
+    });
+
+    if (existing) {
+      return NextResponse.json({ tracker: existing, message: "Already tracking" });
+    }
+
+    const itemsToCreate = Array.isArray(customChecklist) && customChecklist.length > 0
+      ? customChecklist
+      : DEFAULT_CHECKLIST_REQUIREMENTS;
+
+    const tracker = await prisma.applicationTracker.create({
+      data: {
+        userId: user.id,
+        scholarshipId,
+        status: "IN_PROGRESS",
+        progressPercentage: 0.0,
+        checklistItems: {
+          create: itemsToCreate.map((title: string) => ({
+            title,
+            isCompleted: false,
+          })),
+        },
+      },
+      include: {
+        scholarship: true,
+        checklistItems: true,
+      },
+    });
+
+    // Create an automatic reminder if deadline is present
+    if (scholarship.deadlineDate) {
+      const deadline = new Date(scholarship.deadlineDate);
+      const reminderDate = new Date(deadline);
+      reminderDate.setDate(reminderDate.getDate() - 3); // 3 days before deadline
+
+      await prisma.reminder.create({
+        data: {
+          userId: user.id,
+          scholarshipId,
+          notificationDate: reminderDate,
+          message: `Upcoming deadline for ${scholarship.title} on ${deadline.toLocaleDateString()}`,
+        },
+      });
+    }
+
+    return NextResponse.json({ tracker }, { status: 201 });
+  } catch (error) {
+    console.error("Create tracker error:", error);
+    return NextResponse.json({ error: "Failed to track scholarship" }, { status: 500 });
+  }
+}
