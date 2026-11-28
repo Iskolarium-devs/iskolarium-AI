@@ -42,6 +42,8 @@ export async function POST(req: Request) {
         email: user.email,
         role: user.role,
         status: user.status,
+        hasSelectedRole: user.hasSelectedRole,
+        verificationStatus: user.verificationStatus,
       },
     });
 

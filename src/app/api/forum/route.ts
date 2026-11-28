@@ -6,10 +6,14 @@ import { getCurrentUser } from "@/lib/auth";
 export async function GET() {
   try {
     const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized. Please sign in." }, { status: 401 });
+    }
 
     const posts = await prisma.forumPost.findMany({
       include: {
         author: { select: { id: true, name: true, role: true } },
+        upvotedBy: { where: { userId: user.id } },
         _count: { select: { comments: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -18,6 +22,7 @@ export async function GET() {
     const safePosts = posts.map((post) => {
       const isViewerAuthor = user && user.id === post.authorId;
       const isAuthorAdmin = user && user.role === "ADMIN";
+      const hasUpvoted = Boolean(post.upvotedBy && post.upvotedBy.length > 0);
 
       return {
         id: post.id,
@@ -27,6 +32,7 @@ export async function GET() {
         isAnonymous: post.isAnonymous,
         isResolved: post.isResolved,
         upvotes: post.upvotes,
+        hasUpvoted,
         commentCount: post._count.comments,
         createdAt: post.createdAt,
         isOwner: Boolean(isViewerAuthor),

@@ -48,6 +48,8 @@ export async function getCurrentUser() {
       name: true,
       role: true,
       status: true,
+      hasSelectedRole: true,
+      verificationStatus: true,
       createdAt: true,
     },
   });

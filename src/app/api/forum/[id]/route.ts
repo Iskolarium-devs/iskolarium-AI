@@ -23,11 +23,38 @@ export async function PATCH(
     }
 
     if (action === "upvote") {
-      const updated = await prisma.forumPost.update({
-        where: { id },
-        data: { upvotes: { increment: 1 } },
+      // Check if user has already upvoted this post
+      const existingUpvote = await prisma.postUpvote.findUnique({
+        where: {
+          userId_postId: {
+            userId: user.id,
+            postId: id,
+          },
+        },
       });
-      return NextResponse.json({ upvotes: updated.upvotes });
+
+      if (existingUpvote) {
+        return NextResponse.json(
+          { error: "You have already upvoted this post", upvotes: post.upvotes, hasUpvoted: true },
+          { status: 400 }
+        );
+      }
+
+      // Record upvote and increment count atomically
+      const [, updated] = await prisma.$transaction([
+        prisma.postUpvote.create({
+          data: {
+            userId: user.id,
+            postId: id,
+          },
+        }),
+        prisma.forumPost.update({
+          where: { id },
+          data: { upvotes: { increment: 1 } },
+        }),
+      ]);
+
+      return NextResponse.json({ upvotes: updated.upvotes, hasUpvoted: true });
     }
 
     if (action === "toggleResolved") {
@@ -63,6 +90,7 @@ export async function GET(
       where: { id },
       include: {
         author: { select: { id: true, name: true, role: true } },
+        upvotedBy: user ? { where: { userId: user.id } } : false,
         comments: {
           include: {
             author: { select: { id: true, name: true, role: true } },
@@ -78,9 +106,11 @@ export async function GET(
 
     const isAuthorAdmin = user?.role === "ADMIN";
     const isViewerPostAuthor = user?.id === post.authorId;
+    const hasUpvoted = Boolean(post.upvotedBy && post.upvotedBy.length > 0);
 
     const safePost = {
       ...post,
+      hasUpvoted,
       isOwner: Boolean(isViewerPostAuthor),
       author: post.isAnonymous && !isAuthorAdmin && !isViewerPostAuthor
         ? { id: "anonymous", name: "Anonymous Iskolar", role: "STUDENT" }

@@ -41,7 +41,7 @@ function textMatches(studentText?: string | null, targetText?: string | null): b
  * Checks whether a student's profile satisfies a scholarship's criteria.
  * Supports Philippine GWA grading system (where 1.00 is highest and 5.00/3.00 is passing),
  * as well as percentage systems (e.g. 85-100%).
- * In standard 1.00–5.00 grading, a "better or equal" GWA is <= the min requirement.
+ * In standard 1.00 to 5.00 grading, a "better or equal" GWA is <= the min requirement.
  * If either value > 5.0 (percentage scale), standard >= comparison is used.
  */
 export function isEligible(

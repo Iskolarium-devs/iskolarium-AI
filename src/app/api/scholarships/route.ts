@@ -16,8 +16,9 @@ export async function GET(req: Request) {
         whereClause.status = statusFilter;
       }
     } else {
-      // Non-admins or unauthenticated users can only see published scholarships
+      // Non-admins or unauthenticated users can only see published, non-archived scholarships
       whereClause.status = "PUBLISHED";
+      whereClause.isArchived = false;
     }
 
     const scholarships = await prisma.scholarship.findMany({

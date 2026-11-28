@@ -1,19 +1,410 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap");
 @import "tailwindcss";
 
+/* -------------------------------------------------------------------------
+ * ISKOLARIUM DESIGN SYSTEM — PHASE 1 TOKENS & BASE PRIMITIVES
+ * Palette: Crisp Daylight + Solid Scholar Blue + Solid Torch Accents
+ * Rules: Zero gradients, zero glowing blurs, WCAG AA contrast, tabular numbers
+ * ------------------------------------------------------------------------- */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Space Grotesk", var(--font-sans);
+
+  /* Fluid Type & Spacing Scale (max <= 2.5x min per WCAG 1.4.4 Resize Text) */
+  --text-hero: clamp(2.125rem, 1.35rem + 2.75vw, 3.5rem);
+  --text-section: clamp(1.5rem, 1.15rem + 1.4vw, 2.25rem);
+  --text-card-title: clamp(1.05rem, 0.98rem + 0.3vw, 1.2rem);
+  --space-section-block: clamp(3rem, 2rem + 3.5vw, 5.5rem);
+  --space-page-inline: clamp(1rem, 0.75rem + 1.5vw, 2rem);
+
+  /* Tier 1 & 2: Canvas, Surfaces & Architectural Hairlines */
+  --color-canvas: #f8fafc;           /* Cool Architectural Off-White */
+  --color-surface: #ffffff;          /* Elevated Pure White Card */
+  --color-surface-subtle: #f1f5f9;   /* Inset Slate Surface */
+  --color-surface-hover: #f8fafc;
+  --color-border: #e2e8f0;           /* 1px Solid Hairline */
+  --color-border-strong: #cbd5e1;    /* Interactive Hover / Input Border */
+  --color-dot-grid: #cbd5e1;         /* 1px Architectural Dot-Grid */
+
+  /* Typography Colors (WCAG AA compliant) */
+  --color-text-main: #0f172a;        /* Primary Ink */
+  --color-text-muted: #475569;       /* Secondary Body */
+  --color-text-subtle: #64748b;      /* Metadata / Captions */
+  --color-text-inverse: #ffffff;
+
+  /* Brand Primary: Scholar Blue (Solid) */
+  --color-brand-primary: #0a4da2;         /* Deep Royal Blue */
+  --color-brand-primary-hover: #083d82;   /* Solid Hover State */
+  --color-brand-primary-tint: #eff6ff;    /* Solid Active Nav Tint */
+  --color-brand-primary-border: #bfdbfe;
+  --color-brand-secondary: #0284c7;       /* Crisp Cerulean */
+  --color-brand-secondary-hover: #0369a1;
+  --color-brand-secondary-tint: #e0f2fe;
+
+  /* Torch Spectrum Tokens (Strictly Solid — Red, Orange, Yellow) */
+  --color-torch-red: #e8453c;             /* Urgent Deadlines & Proximity Ring */
+  --color-torch-red-hover: #cf342b;
+  --color-torch-red-bg: #fef2f2;
+  --color-torch-red-border: #fecaca;
+  --color-torch-red-text: #b91c1c;
+
+  --color-torch-orange: #f97316;          /* Primary Conversion CTAs & Active Steps */
+  --color-torch-orange-hover: #ea580c;
+  --color-torch-orange-bg: #fff7ed;
+  --color-torch-orange-border: #fed7aa;
+  --color-torch-orange-text: #c2410c;
+
+  --color-torch-yellow: #facc15;          /* High-Affinity 90%+ Match & Core Focus */
+  --color-torch-yellow-bg: #fef9c3;       /* Warm High-Contrast Tint */
+  --color-torch-yellow-border: #fde047;
+  --color-torch-yellow-text: #854d0e;
+
+  /* Legacy Torch aliases for backward compatibility */
+  --color-torch-coral: var(--color-torch-red);
+  --color-torch-coral-hover: var(--color-torch-red-hover);
+  --color-torch-coral-bg: var(--color-torch-red-bg);
+  --color-torch-coral-border: var(--color-torch-red-border);
+  --color-torch-coral-text: var(--color-torch-red-text);
+
+  --color-torch-amber: var(--color-torch-yellow);
+  --color-torch-amber-bg: var(--color-torch-yellow-bg);
+  --color-torch-amber-border: var(--color-torch-yellow-border);
+  --color-torch-amber-text: var(--color-torch-yellow-text);
+
+  /* Verification & Status Tokens (Forest Emerald) */
+  --color-status-emerald: #15803d;        /* AUTO-UPDATED / PUBLISHED */
+  --color-status-emerald-bg: #dcfce7;
+  --color-status-emerald-border: #86efac;
+  --color-status-emerald-text: #166534;
+
+  /* Neutral Status Tokens */
+  --color-status-neutral-bg: #f1f5f9;
+  --color-status-neutral-border: #e2e8f0;
+  --color-status-neutral-text: #475569;
+
+  /* Crisp Micro-Elevation (No heavy drop shadows) */
+  --shadow-hairline: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+  --shadow-card-hover: 0 4px 12px -2px rgb(15 23 42 / 0.06);
+  --shadow-pill: 0 2px 8px -2px rgb(15 23 42 / 0.06);
+  --shadow-dialog: 0 16px 32px -8px rgb(15 23 42 / 0.14);
+
+  /* Radii */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --radius-pill: 9999px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* -------------------------------------------------------------------------
+ * Base Layer (Layered so Tailwind v4 utility classes always take priority)
+ * ------------------------------------------------------------------------- */
+@layer base {
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-text-main);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-text-main);
+    min-block-size: 100dvh;
+    line-height: 1.5;
+    text-align: start;
+    display: flex;
+    flex-direction: column;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* Accessible Keyboard Focus Rings */
+  :focus-visible {
+    outline: 2px solid var(--color-brand-primary);
+    outline-offset: 2px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+/* Honor user motion sensitivity */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
+
+/* Forced Colors (Windows High Contrast) support */
+@media (forced-colors: active) {
+  .surface-card,
+  .surface-card-interactive,
+  .nav-pill-shell {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* -------------------------------------------------------------------------
+ * Architectural 1px SVG Dot-Grid Background (Zero Gradients)
+ * ------------------------------------------------------------------------- */
+.bg-dot-grid {
+  background-color: var(--color-canvas);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='1' cy='1' r='1' fill='%23cbd5e1'/%3E%3C/svg%3E");
+  background-size: 24px 24px;
+}
+
+/* -------------------------------------------------------------------------
+ * Typography & Numeric Alignment Primitives
+ * ------------------------------------------------------------------------- */
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums-strict {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.text-fluid-hero {
+  font-size: var(--text-hero);
+  line-height: 1.08;
+}
+
+.text-fluid-section {
+  font-size: var(--text-section);
+  line-height: 1.18;
+}
+
+/* -------------------------------------------------------------------------
+ * Container Queries & Solid Surface Primitives
+ * ------------------------------------------------------------------------- */
+.card-container-query {
+  container-type: inline-size;
+  container-name: scholarshipCard;
+}
+
+.surface-card {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-hairline);
+  position: relative;
+  z-index: 10;
+}
+
+.surface-card-interactive {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-hairline);
+  position: relative;
+  z-index: 10;
+  transition: border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+              transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, box-shadow;
+}
+
+.surface-card-interactive:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-2px);
+}
+
+.surface-card-interactive:active {
+  transform: translateY(0) scale(0.995);
+}
+
+.nav-pill-shell {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-pill);
+}
+
+/* -------------------------------------------------------------------------
+ * Ray of Light Specular Sweep Effect (for Hero Headline)
+ * ------------------------------------------------------------------------- */
+@keyframes ray-of-light {
+  0% {
+    transform: translateX(-150%) skewX(-20deg);
+  }
+  30% {
+    transform: translateX(250%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(250%) skewX(-20deg);
+  }
+}
+
+.ray-of-light-container {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+}
+
+.ray-of-light-beam {
+  position: absolute;
+  top: -20%;
+  left: 0;
+  width: 50%;
+  height: 140%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.45) 45%,
+    rgba(255, 255, 255, 0.85) 50%,
+    rgba(255, 255, 255, 0.45) 55%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  pointer-events: none;
+  animation: ray-of-light 5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  mix-blend-mode: overlay;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ray-of-light-beam {
+    animation: none;
+    display: none;
+  }
+}
+
+/* Clean Scrollbar */
+::-webkit-scrollbar {
+  inline-size: 8px;
+  block-size: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-surface-subtle);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-subtle);
+}
+
+/* Native Dialog Scroll Containment & Backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background-color: rgb(15 23 42 / 0.45);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* -------------------------------------------------------------------------
+ * Accessible Post-Interaction Form Validation (:user-invalid / :user-valid)
+ * ------------------------------------------------------------------------- */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.field-error-msg {
+  display: none;
+  color: var(--color-torch-red-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin-top: 0.375rem;
+}
+
+.field-control:is(:user-invalid, .user-invalid-fallback) {
+  border-color: var(--color-torch-red);
+  background-color: var(--color-torch-red-bg);
+}
+
+.field-control:is(:user-invalid, .user-invalid-fallback) + .field-error-msg {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.field-control:is(:user-valid, .user-valid-fallback) {
+  border-color: var(--color-status-emerald);
+}
+
+/* Container-aware layout for Role Flashcard Grid */
+.role-grid-container {
+  container-type: inline-size;
+  container-name: roleGrid;
+}
+
+.role-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .role-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@supports (container-type: inline-size) {
+  @media (min-width: 768px) {
+    .role-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @container roleGrid (min-width: 680px) {
+    .role-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+
+.role-card-container {
+  container-type: inline-size;
+  container-name: roleCard;
+}
+
+.role-card-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+@container roleCard (min-width: 340px) {
+  .role-card-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+

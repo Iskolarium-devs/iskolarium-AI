@@ -13,6 +13,9 @@ export async function GET() {
     const [
       totalUsers,
       totalStudents,
+      totalProviders,
+      verifiedProviders,
+      pendingProviders,
       totalAdmins,
       activeScholarships,
       draftScholarships,
@@ -21,23 +24,39 @@ export async function GET() {
       totalForumPosts,
       resolvedForumPosts,
       totalComments,
+      totalGroups,
+      officialProviderGroups,
+      viewsAgg,
     ] = await Promise.all([
       prisma.userAccount.count(),
       prisma.userAccount.count({ where: { role: "STUDENT" } }),
+      prisma.userAccount.count({ where: { role: "PROVIDER" } }),
+      prisma.userAccount.count({
+        where: { role: "PROVIDER", verificationStatus: "VERIFIED" },
+      }),
+      prisma.userAccount.count({
+        where: { role: "PROVIDER", verificationStatus: "PENDING" },
+      }),
       prisma.userAccount.count({ where: { role: "ADMIN" } }),
-      prisma.scholarship.count({ where: { status: "PUBLISHED" } }),
-      prisma.scholarship.count({ where: { status: "DRAFT" } }),
+      prisma.scholarship.count({ where: { status: "PUBLISHED", isArchived: false } }),
+      prisma.scholarship.count({ where: { status: "DRAFT", isArchived: false } }),
       prisma.applicationTracker.count(),
       prisma.applicationTracker.count({ where: { progressPercentage: 100 } }),
       prisma.forumPost.count(),
       prisma.forumPost.count({ where: { isResolved: true } }),
       prisma.comment.count(),
+      prisma.announcementGroup.count(),
+      prisma.announcementGroup.count({ where: { isOfficialProvider: true } }),
+      prisma.scholarship.aggregate({ _sum: { viewsCount: true } }),
     ]);
 
     return NextResponse.json({
       metrics: {
         totalUsers,
         totalStudents,
+        totalProviders,
+        verifiedProviders,
+        pendingProviders,
         totalAdmins,
         activeScholarships,
         draftScholarships,
@@ -46,6 +65,9 @@ export async function GET() {
         totalForumPosts,
         resolvedForumPosts,
         totalComments,
+        totalGroups,
+        officialProviderGroups,
+        totalScholarshipViews: viewsAgg._sum.viewsCount ?? 0,
       },
     });
   } catch (error) {

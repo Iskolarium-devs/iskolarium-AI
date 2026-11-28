@@ -10,7 +10,7 @@ const DEFAULT_CHECKLIST_REQUIREMENTS = [
   "Completed Application Form & 2x2 ID Photo",
 ];
 
-// GET /api/trackers - List student's tracked applications
+// GET /api/trackers - List student's tracked applications + direct application statuses
 export async function GET() {
   try {
     const user = await getCurrentUser();
@@ -18,27 +18,95 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const trackers = await prisma.applicationTracker.findMany({
-      where: { userId: user.id },
-      include: {
-        scholarship: {
-          select: {
-            id: true,
-            title: true,
-            provider: true,
-            deadlineDate: true,
-            awardAmount: true,
-            applicationLink: true,
+    const [trackers, applications] = await Promise.all([
+      prisma.applicationTracker.findMany({
+        where: { userId: user.id },
+        include: {
+          scholarship: {
+            select: {
+              id: true,
+              title: true,
+              provider: true,
+              deadlineDate: true,
+              awardAmount: true,
+              applicationLink: true,
+              applicationMode: true,
+              requiredDocuments: true,
+              customQuestions: true,
+              linkedGroupId: true,
+              linkedGroup: {
+                select: {
+                  id: true,
+                  name: true,
+                  inviteCode: true,
+                },
+              },
+            },
+          },
+          checklistItems: {
+            orderBy: { createdAt: "asc" },
           },
         },
-        checklistItems: {
-          orderBy: { createdAt: "asc" },
+        orderBy: { updatedAt: "desc" },
+      }),
+      prisma.application.findMany({
+        where: { studentId: user.id },
+        include: {
+          scholarship: {
+            select: {
+              id: true,
+              title: true,
+              provider: true,
+              deadlineDate: true,
+              awardAmount: true,
+              applicationLink: true,
+              applicationMode: true,
+              requiredDocuments: true,
+              customQuestions: true,
+              linkedGroupId: true,
+              linkedGroup: {
+                select: {
+                  id: true,
+                  name: true,
+                  inviteCode: true,
+                },
+              },
+            },
+          },
         },
-      },
-      orderBy: { updatedAt: "desc" },
-    });
+        orderBy: { updatedAt: "desc" },
+      }),
+    ]);
 
-    return NextResponse.json({ trackers });
+    const appByScholarshipId = new Map(
+      applications.map((app) => [app.scholarshipId, app])
+    );
+
+    const enrichedTrackers = trackers.map((t) => ({
+      ...t,
+      application: appByScholarshipId.get(t.scholarshipId) ?? null,
+    }));
+
+    // Ensure any direct Application that doesn't have an ApplicationTracker row still appears
+    const trackedScholarshipIds = new Set(trackers.map((t) => t.scholarshipId));
+    for (const app of applications) {
+      if (!trackedScholarshipIds.has(app.scholarshipId)) {
+        enrichedTrackers.unshift({
+          id: `app-${app.id}`,
+          userId: user.id,
+          scholarshipId: app.scholarshipId,
+          status: "SUBMITTED",
+          progressPercentage: 100.0,
+          createdAt: app.createdAt,
+          updatedAt: app.updatedAt,
+          scholarship: app.scholarship,
+          checklistItems: [],
+          application: app,
+        });
+      }
+    }
+
+    return NextResponse.json({ trackers: enrichedTrackers });
   } catch (error) {
     console.error("List trackers error:", error);
     return NextResponse.json({ error: "Failed to fetch tracked applications" }, { status: 500 });

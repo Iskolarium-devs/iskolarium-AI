@@ -20,8 +20,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Email is already registered" }, { status: 409 });
     }
 
-    // Role defaults to STUDENT, allow ADMIN if requested or if it's the first user
-    const userRole = role === "ADMIN" ? "ADMIN" : "STUDENT";
+    // Public registration strictly creates STUDENT accounts
+    const userRole = "STUDENT";
     const passwordHash = await hashPassword(password);
 
     const newUser = await prisma.userAccount.create({

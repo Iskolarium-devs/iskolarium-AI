@@ -13,21 +13,43 @@ model UserAccount {
   email        String          @unique
   passwordHash String
   name         String
-  role         String          @default("STUDENT") // "STUDENT" | "ADMIN"
+  role         String          @default("STUDENT") // "STUDENT" | "PROVIDER" | "ADMIN"
   status       String          @default("ACTIVE")  // "ACTIVE" | "INACTIVE" | "BANNED"
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
+  // Phase 1 — 3-Role Architecture
+  hasSelectedRole      Boolean  @default(false)
+  organizationName     String?
+  organizationType     String?  // "School" | "Government" | "NGO" | "Corporate" | "Other"
+  officialWebsiteUrl   String?
+  verificationProofUrl String?
+  verificationStatus   String   @default("NONE") // "NONE" | "PENDING" | "VERIFIED" | "REJECTED"
+
   studentProfile      StudentProfile?
   createdScholarships Scholarship[]        @relation("ScholarshipAuthor")
+  providedScholarships Scholarship[]       @relation("ScholarshipProvider")
   trackers            ApplicationTracker[]
   reminders           Reminder[]
 
   // Phase 4 Community Relations
   forumPosts          ForumPost[]
   comments            Comment[]
+  postUpvotes         PostUpvote[]
   sentMessages        PrivateMessage[]     @relation("SentMessages")
   receivedMessages    PrivateMessage[]     @relation("ReceivedMessages")
+
+  // Phase 5 Scholar Circles (Announcement Group Chat)
+  createdGroups       AnnouncementGroup[]
+  groupMemberships    GroupMember[]
+  groupMessages       GroupMessage[]
+
+  // Phase 6 Direct Applications, Gatekeeper ATS & PayMongo Billing
+  providerTier        String               @default("FREE") // "FREE" | "ANNUAL"
+  annualExpiresAt     DateTime?
+  campaignCredits     Int                  @default(0)
+  providerPayments    ProviderPayment[]
+  applications        Application[]
 }
 
 // StudentProfile
@@ -46,22 +68,38 @@ model StudentProfile {
 
 // Scholarship with Draft/Publish status
 model Scholarship {
-  id              String         @id @default(uuid())
-  title           String
-  provider        String
-  description     String
-  awardAmount     String?
-  deadlineDate    DateTime?
-  applicationLink String
-  status          String         @default("DRAFT") // "DRAFT" | "PUBLISHED"
-  authorId        String
-  author          UserAccount    @relation("ScholarshipAuthor", fields: [authorId], references: [id])
-  criteria        MatchCriteria?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  id                 String         @id @default(uuid())
+  title              String
+  provider           String
+  description        String
+  awardAmount        String?
+  deadlineDate       DateTime?
+  applicationLink    String
+  status             String         @default("DRAFT") // "DRAFT" | "PUBLISHED"
+  sourceUrl          String?        // Source URL for Cheerio scraper / ingestion reference
+  aiConfidenceScore  Int?           // 0-100 calculated by Gemini
+  authorId           String
+  author             UserAccount    @relation("ScholarshipAuthor", fields: [authorId], references: [id])
+  // Phase 1 — Provider ownership (null = ingested by AI/admin)
+  providerUserId     String?
+  providerUser       UserAccount?   @relation("ScholarshipProvider", fields: [providerUserId], references: [id])
+  viewsCount         Int            @default(0)
+  isArchived         Boolean        @default(false)
 
-  trackers        ApplicationTracker[]
-  reminders       Reminder[]
+  // Direct Application & Linked Official GC (JSON arrays for SQLite compatibility)
+  applicationMode    String         @default("EXTERNAL_URL") // "EXTERNAL_URL" | "DIRECT_IN_APP"
+  requiredDocuments  Json           @default("[]") // string[] e.g. ["Certificate of Registration (COR)", ...]
+  customQuestions    Json           @default("[]") // string[] up to 3 screening questions
+  linkedGroupId      String?
+  linkedGroup        AnnouncementGroup? @relation(fields: [linkedGroupId], references: [id], onDelete: SetNull)
+
+  criteria           MatchCriteria?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  trackers           ApplicationTracker[]
+  reminders          Reminder[]
+  applications       Application[]
 }
 
 // MatchCriteria
@@ -71,9 +109,16 @@ model MatchCriteria {
   scholarship      Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
   minGwa           Float?
   targetUniversity String?
+  // Stored as comma-separated string (e.g. "BSCS,BSIT,Any"); parsed to string[] in app layer
   targetProgram    String?
   targetCity       String?
+  // Income tier: 'Low' | 'Middle' | 'High' | 'Any' — validated at application layer
   maxIncomeBracket String?
+  // ── AI Auto-Updater fields ──────────────────────────────────────────────
+  // Public URL the scraper fetches to find updated requirements / deadlines
+  sourceUrl        String?
+  // Timestamp of the last successful AI extraction pass
+  lastAiUpdate     DateTime?
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
 }
@@ -122,18 +167,31 @@ model Reminder {
 
 // ForumPost with upvoting, resolved status, and anonymity
 model ForumPost {
-  id          String      @id @default(uuid())
+  id          String       @id @default(uuid())
   authorId    String
-  author      UserAccount @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author      UserAccount  @relation(fields: [authorId], references: [id], onDelete: Cascade)
   title       String
   content     String
   imageUrl    String?
-  isAnonymous Boolean     @default(false)
-  isResolved  Boolean     @default(false)
-  upvotes     Int         @default(0)
+  isAnonymous Boolean      @default(false)
+  isResolved  Boolean      @default(false)
+  upvotes     Int          @default(0)
   comments    Comment[]
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  upvotedBy   PostUpvote[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+// User-to-post upvote association
+model PostUpvote {
+  id        String      @id @default(uuid())
+  userId    String
+  user      UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId    String
+  post      ForumPost   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@unique([userId, postId])
 }
 
 // Comment on ForumPost
@@ -162,4 +220,93 @@ model PrivateMessage {
   isRead      Boolean     @default(false)
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
+}
+
+// ── Scholar Circles (Announcement Group Chat) ────────────────────────────────
+
+// AnnouncementGroup — A group channel with optional announcement-only mode
+model AnnouncementGroup {
+  id               String        @id @default(cuid())
+  name             String        // max 80 chars — enforced at app layer
+  description      String?       // max 250 chars — enforced at app layer
+  inviteCode       String        @unique @default(cuid())
+  category         String        @default("General") // "General" | "CHED" | "DOST" | custom
+  announcementOnly Boolean       @default(false)
+  isOfficialProvider Boolean     @default(false) // Phase 1 — true when managed by a VERIFIED PROVIDER
+  creatorId        String
+  creator          UserAccount   @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  createdAt        DateTime      @default(now())
+
+  members            GroupMember[]
+  messages           GroupMessage[]
+  linkedScholarships Scholarship[]
+}
+
+// GroupMember — Join table between UserAccount and AnnouncementGroup
+model GroupMember {
+  id        String            @id @default(cuid())
+  groupId   String
+  group     AnnouncementGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId    String
+  user      UserAccount       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      String            @default("MEMBER") // "ADMIN" | "MEMBER"
+  joinedAt  DateTime          @default(now())
+
+  @@unique([groupId, userId])
+}
+
+// GroupMessage — Individual message in a group channel
+model GroupMessage {
+  id        String            @id @default(cuid())
+  groupId   String
+  group     AnnouncementGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    UserAccount       @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  content   String            // max 1000 chars — enforced at app layer
+  isPinned  Boolean           @default(false)
+  createdAt DateTime          @default(now())
+
+  @@index([groupId, createdAt])
+}
+
+// ── PayMongo Provider Billing & Direct In-App Applications ───────────────────
+
+// ProviderPayment — Idempotent PayMongo Hosted Checkout audit log
+model ProviderPayment {
+  id                  String      @id @default(cuid())
+  providerId          String
+  provider            UserAccount @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  paymongoSessionId   String      @unique
+  planType            String      // "CAMPAIGN_PASS" | "ANNUAL_PARTNER"
+  amountCentavos      Int         // 350000 (PHP 3,500) | 1500000 (PHP 15,000)
+  status              String      @default("PENDING") // "PENDING" | "PAID" | "EXPIRED"
+  targetScholarshipId String?
+  createdAt           DateTime    @default(now())
+
+  @@index([providerId])
+}
+
+// Application — Zero-bloat structured application + Gatekeeper ATS evaluation
+model Application {
+  id                 String      @id @default(cuid())
+  scholarshipId      String
+  scholarship        Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+  studentId          String
+  student            UserAccount @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status             String      @default("SUBMITTED") // "SUBMITTED" | "UNDER_REVIEW" | "NEEDS_REVISION" | "SHORTLISTED" | "ACCEPTED" | "REJECTED"
+  matchScoreSnapshot Int         // 0-100 Hybrid Score saved at submission
+  passedHardGates    Boolean     @default(true)
+  gateFailureReasons Json        @default("[]") // string[] e.g. ["GWA 2.25 exceeds 1.75 cutoff"]
+  scoreBreakdownJson Json?
+  documentLinksJson  Json        // Array of { label: string, url: string }
+  answersJson        Json?       // Array of { question: string, answer: string }
+  feedbackComment    String?     // Visible to student in Tracker; required when NEEDS_REVISION
+  internalNotes      String?     // Private provider evaluation notes; included in CSV export
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  @@unique([scholarshipId, studentId])
+  @@index([scholarshipId, passedHardGates, matchScoreSnapshot(sort: Desc)])
+  @@index([scholarshipId, status])
+  @@index([studentId])
 }

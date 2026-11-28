@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ForumIcon, CheckIcon } from "@/components/OutlineIcons";
 
 interface Comment {
   id: string;
@@ -19,6 +20,7 @@ interface ForumPost {
   isAnonymous: boolean;
   isResolved: boolean;
   upvotes: number;
+  hasUpvoted?: boolean;
   commentCount: number;
   createdAt: string;
   isOwner: boolean;
@@ -59,8 +61,25 @@ export default function ForumPage() {
   };
 
   useEffect(() => {
-    fetchPosts();
-  }, []);
+    fetch("/api/auth/me")
+      .then((res) => {
+        if (!res.ok) {
+          router.push("/login?callbackUrl=/forum");
+          return null;
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (!data?.user) {
+          router.push("/login?callbackUrl=/forum");
+        } else {
+          fetchPosts();
+        }
+      })
+      .catch(() => {
+        router.push("/login?callbackUrl=/forum");
+      });
+  }, [router]);
 
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,9 +106,15 @@ export default function ForumPage() {
   };
 
   const handleUpvote = async (postId: string) => {
-    // Optimistic UI update
+    const post = posts.find((p) => p.id === postId);
+    if (!post || post.hasUpvoted) {
+      return;
+    }
+
     setPosts((prev) =>
-      prev.map((p) => (p.id === postId ? { ...p, upvotes: p.upvotes + 1 } : p))
+      prev.map((p) =>
+        p.id === postId ? { ...p, upvotes: p.upvotes + 1, hasUpvoted: true } : p
+      )
     );
 
     try {
@@ -102,11 +127,8 @@ export default function ForumPage() {
         router.push("/login");
         return;
       }
-      const data = await res.json();
-      if (data.upvotes != null) {
-        setPosts((prev) =>
-          prev.map((p) => (p.id === postId ? { ...p, upvotes: data.upvotes } : p))
-        );
+      if (!res.ok) {
+        fetchPosts();
       }
     } catch (err) {
       console.error(err);
@@ -119,13 +141,10 @@ export default function ForumPage() {
       const res = await fetch(`/api/forum/${postId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "toggleResolved" }),
+        body: JSON.stringify({ action: "toggleResolve" }),
       });
-      const data = await res.json();
-      if (data.isResolved !== undefined) {
-        setPosts((prev) =>
-          prev.map((p) => (p.id === postId ? { ...p, isResolved: data.isResolved } : p))
-        );
+      if (res.ok) {
+        fetchPosts();
       }
     } catch (err) {
       console.error(err);
@@ -139,10 +158,10 @@ export default function ForumPage() {
     }
     setSelectedPostId(postId);
     try {
-      const res = await fetch(`/api/forum/${postId}`);
+      const res = await fetch(`/api/forum/${postId}/comments`);
       const data = await res.json();
-      if (data.post) {
-        setActiveComments(data.post.comments || []);
+      if (data.comments) {
+        setActiveComments(data.comments);
       }
     } catch (err) {
       console.error(err);
@@ -155,18 +174,23 @@ export default function ForumPage() {
       const res = await fetch(`/api/forum/${postId}/comments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: commentText, isAnonymous: commentAnonymous }),
+        body: JSON.stringify({
+          content: commentText,
+          isAnonymous: commentAnonymous,
+        }),
       });
       if (res.status === 401) {
         router.push("/login");
         return;
       }
-      const data = await res.json();
-      if (data.comment) {
+      if (res.ok) {
+        const data = await res.json();
         setActiveComments((prev) => [...prev, data.comment]);
         setCommentText("");
         setPosts((prev) =>
-          prev.map((p) => (p.id === postId ? { ...p, commentCount: p.commentCount + 1 } : p))
+          prev.map((p) =>
+            p.id === postId ? { ...p, commentCount: p.commentCount + 1 } : p
+          )
         );
       }
     } catch (err) {
@@ -175,38 +199,50 @@ export default function ForumPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      {/* Header bar */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 pb-6 border-b-2 border-slate-200">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
-            Iskolar Community Forum
+          <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-blue-100 border border-blue-200 text-blue-900 text-xs font-bold uppercase tracking-wider mb-2">
+            <ForumIcon className="w-4 h-4 text-blue-900" />
+            <span>Community Questions and Answers</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            Scholar Discussion Forum
           </h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Discuss scholarship requirements, essay tips, and ask questions anonymously or with your profile.
+          <p className="text-xs sm:text-sm text-slate-600 mt-1">
+            Exchange interview experiences, ask about requirements, and help other applicants.
           </p>
         </div>
+
         <button
           onClick={() => setShowCreateModal(true)}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm transition"
+          className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs sm:text-sm border border-amber-600 transition-colors flex items-center justify-center gap-1.5 uppercase tracking-wider"
         >
-          + New Discussion
+          <span>New Discussion Topic</span>
         </button>
       </div>
 
       {/* Posts List */}
       {loading ? (
-        <div className="text-center py-20 text-gray-500 text-sm">Loading discussions...</div>
+        <div className="py-20 text-center flex flex-col items-center justify-center space-y-3">
+          <div className="w-10 h-10 border-4 border-slate-200 border-t-blue-900 animate-spin" />
+          <p className="text-sm font-bold text-slate-700">Loading community discussions...</p>
+        </div>
       ) : posts.length === 0 ? (
-        <div className="text-center py-16 bg-white border border-gray-200 rounded-xl shadow-sm">
-          <span className="text-4xl">💬</span>
-          <p className="text-gray-700 font-semibold mt-3 text-base">No community discussions yet.</p>
-          <p className="text-xs text-gray-400 mt-1">Be the first to ask or share an update with fellow iskolars!</p>
+        <div className="text-center py-16 px-4 bg-white border-2 border-slate-300 max-w-md mx-auto">
+          <div className="w-12 h-12 bg-slate-100 flex items-center justify-center mx-auto mb-3 border border-slate-300">
+            <ForumIcon className="w-6 h-6 text-slate-600" />
+          </div>
+          <h2 className="text-base font-bold text-slate-900">No Discussions Yet</h2>
+          <p className="text-xs sm:text-sm text-slate-600 mt-1">
+            Be the first to ask a scholarship question or share application advice with fellow scholars.
+          </p>
           <button
             onClick={() => setShowCreateModal(true)}
-            className="mt-4 text-xs font-semibold bg-blue-600 text-white px-3.5 py-2 rounded-lg"
+            className="mt-5 min-h-[44px] px-5 py-2.5 bg-blue-900 hover:bg-blue-800 text-white text-xs sm:text-sm font-bold border border-blue-950 transition-colors"
           >
-            Create First Post
+            Start First Topic
           </button>
         </div>
       ) : (
@@ -214,101 +250,114 @@ export default function ForumPage() {
           {posts.map((post) => (
             <div
               key={post.id}
-              className={`bg-white border rounded-xl p-6 shadow-sm transition ${
-                post.isResolved ? "border-green-300 bg-green-50/20" : "border-gray-200"
+              className={`bg-white border-2 transition-colors p-5 sm:p-6 ${
+                post.isResolved
+                  ? "border-amber-400 bg-amber-50/20"
+                  : "border-slate-300 hover:border-blue-900"
               }`}
             >
-              {/* Post Header */}
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold">
-                    {post.isAnonymous ? "👤" : post.author.name[0]}
-                  </span>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 bg-blue-100 border border-blue-200 text-blue-950 flex items-center justify-center text-xs font-bold">
+                    {post.isAnonymous ? "U" : post.author.name[0]}
+                  </div>
                   <div>
-                    <span className="text-xs font-semibold text-gray-900">
-                      {post.author.name}
-                    </span>
-                    {post.isAnonymous && (
-                      <span className="ml-1.5 text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded font-medium">
-                        Anonymous
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs sm:text-sm font-bold text-slate-900">
+                        {post.author.name}
                       </span>
-                    )}
-                    <span className="text-gray-400 text-xs ml-2">
-                      · {new Date(post.createdAt).toLocaleDateString()}
+                      {post.isAnonymous && (
+                        <span className="text-[10px] bg-slate-200 text-slate-700 px-2 py-0.5 border border-slate-300 font-mono uppercase">
+                          Anonymous
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-slate-500 text-[11px]">
+                      {new Date(post.createdAt).toLocaleDateString()}
                     </span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {post.isResolved ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">
-                      ✓ Resolved
+                  {post.isResolved && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-amber-100 border border-amber-300 text-amber-950 uppercase">
+                      <CheckIcon className="w-3.5 h-3.5 text-amber-900" />
+                      <span>Resolved</span>
                     </span>
-                  ) : null}
+                  )}
 
                   {post.isOwner && (
                     <button
                       onClick={() => handleToggleResolved(post.id)}
-                      className="text-xs text-gray-500 hover:text-green-700 font-medium px-2 py-0.5 border border-gray-200 rounded hover:bg-gray-50 transition"
+                      className="min-h-[36px] px-3 py-1 text-xs font-bold text-slate-700 hover:text-slate-900 border border-slate-300 bg-white hover:bg-slate-50 transition-colors"
                     >
-                      {post.isResolved ? "Unmark Resolved" : "Mark as Resolved"}
+                      {post.isResolved ? "Unmark" : "Mark Resolved"}
                     </button>
                   )}
                 </div>
               </div>
 
-              {/* Title & Content */}
-              <h2 className="text-base font-bold text-gray-900 mt-3">{post.title}</h2>
-              <p className="text-sm text-gray-700 mt-1.5 whitespace-pre-line">{post.content}</p>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 mt-3 leading-snug">
+                {post.title}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-700 mt-2 whitespace-pre-line leading-relaxed">
+                {post.content}
+              </p>
 
-              {/* Post Action Footer */}
-              <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-                <div className="flex items-center gap-4">
+              {/* Action buttons */}
+              <div className="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+                <div className="flex items-center gap-3">
                   <button
                     onClick={() => handleUpvote(post.id)}
-                    className="flex items-center gap-1.5 hover:text-blue-600 font-medium cursor-pointer"
+                    disabled={post.hasUpvoted}
+                    title={post.hasUpvoted ? "Already upvoted" : "Upvote this discussion"}
+                    className={`min-h-[36px] px-3 py-1 flex items-center gap-1.5 font-bold border transition-colors ${
+                      post.hasUpvoted
+                        ? "bg-blue-50 border-blue-400 text-blue-900 cursor-default"
+                        : "bg-white hover:bg-slate-100 border-slate-200 text-slate-800 cursor-pointer"
+                    }`}
                   >
                     <span>▲</span>
-                    <span>{post.upvotes} Upvotes</span>
+                    <span>{post.upvotes} {post.hasUpvoted ? "Upvoted" : "Upvotes"}</span>
                   </button>
 
                   <button
                     onClick={() => openComments(post.id)}
-                    className="flex items-center gap-1 hover:text-blue-600 font-medium cursor-pointer"
+                    className="min-h-[36px] px-3 py-1 flex items-center gap-1.5 font-bold hover:bg-slate-100 border border-slate-200 text-slate-800 transition-colors cursor-pointer"
                   >
-                    <span>💬</span>
+                    <ForumIcon className="w-4 h-4 text-slate-700" />
                     <span>{post.commentCount} Comments</span>
                   </button>
                 </div>
               </div>
 
-              {/* Collapsible Comments Section */}
+              {/* Comments drawer */}
               {selectedPostId === post.id && (
-                <div className="mt-4 pt-4 border-t border-gray-100 space-y-3 bg-gray-50 p-4 rounded-lg">
-                  <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wider">
+                <div className="mt-4 pt-4 border-t border-slate-200 space-y-3 bg-slate-50 p-4 border border-slate-200">
+                  <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                     Comments ({activeComments.length})
                   </h3>
 
                   {activeComments.length === 0 ? (
-                    <p className="text-xs text-gray-400 italic">No comments yet. Be the first to reply!</p>
+                    <p className="text-xs text-slate-500 italic">No responses yet. Be the first to comment.</p>
                   ) : (
                     <div className="space-y-2">
                       {activeComments.map((c) => (
-                        <div key={c.id} className="bg-white p-3 rounded-lg border border-gray-200 text-xs">
+                        <div key={c.id} className="bg-white p-3 border border-slate-200 text-xs">
                           <div className="flex justify-between items-center mb-1">
-                            <span className="font-semibold text-gray-800">
+                            <span className="font-bold text-slate-900">
                               {c.author.name}
                               {c.isAnonymous && (
-                                <span className="ml-1 text-[10px] text-gray-400 font-normal">
+                                <span className="ml-1 text-[10px] text-slate-500 font-normal">
                                   (Anonymous)
                                 </span>
                               )}
                             </span>
-                            <span className="text-[10px] text-gray-400">
+                            <span className="text-[10px] text-slate-400">
                               {new Date(c.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                             </span>
                           </div>
-                          <p className="text-gray-700">{c.content}</p>
+                          <p className="text-slate-700 leading-relaxed">{c.content}</p>
                         </div>
                       ))}
                     </div>
@@ -320,24 +369,24 @@ export default function ForumPage() {
                       rows={2}
                       value={commentText}
                       onChange={(e) => setCommentText(e.target.value)}
-                      placeholder="Write a helpful response..."
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-blue-500"
+                      placeholder="Write a clear response or tip..."
+                      className="w-full px-3 py-2 bg-white border border-slate-300 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-900"
                     />
-                    <div className="flex justify-between items-center">
-                      <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                      <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
                         <input
                           type="checkbox"
                           checked={commentAnonymous}
                           onChange={(e) => setCommentAnonymous(e.target.checked)}
-                          className="rounded text-blue-600 focus:ring-blue-500 h-3.5 w-3.5"
+                          className="w-4 h-4 accent-blue-900 cursor-pointer"
                         />
                         <span>Reply anonymously</span>
                       </label>
                       <button
                         onClick={() => handleAddComment(post.id)}
-                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-lg shadow-sm"
+                        className="w-full sm:w-auto min-h-[44px] px-5 py-2 bg-blue-900 hover:bg-blue-800 text-white font-bold text-xs border border-blue-950 transition-colors uppercase tracking-wider"
                       >
-                        Reply
+                        Post Reply
                       </button>
                     </div>
                   </div>
@@ -350,13 +399,25 @@ export default function ForumPage() {
 
       {/* Modal for creating a discussion */}
       {showCreateModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl">
-            <h2 className="text-xl font-bold text-gray-900 mb-4">Start a Discussion</h2>
+        <div className="fixed inset-0 bg-slate-950/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white border-2 border-slate-400 max-w-lg w-full p-6 sm:p-8 shadow-xl">
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-200">
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                Start a Community Discussion
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="w-8 h-8 flex items-center justify-center text-slate-500 hover:text-slate-900 border border-slate-200 hover:bg-slate-100 font-bold"
+                aria-label="Close dialog"
+              >
+                X
+              </button>
+            </div>
 
             <form onSubmit={handleCreatePost} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
                   Topic Title *
                 </label>
                 <input
@@ -364,55 +425,55 @@ export default function ForumPage() {
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Tips for DOST Interview or Essay Requirements?"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500"
+                  placeholder="e.g. Tips for interview prep or indigency certificates?"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-900 min-h-[44px]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Question / Content *
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                  Details and Content *
                 </label>
                 <textarea
                   required
                   rows={4}
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
-                  placeholder="Share details, questions, or helpful scholarship advice..."
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500"
+                  placeholder="Share details or questions so fellow scholars can advise you..."
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-900"
                 />
               </div>
 
-              <div className="bg-gray-50 p-3 rounded-lg border border-gray-200">
-                <label className="flex items-center gap-2.5 cursor-pointer">
+              <div className="bg-slate-50 p-3.5 border border-slate-200">
+                <label className="flex items-center gap-2.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={isAnonymous}
                     onChange={(e) => setIsAnonymous(e.target.checked)}
-                    className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
+                    className="w-4 h-4 accent-blue-900 cursor-pointer"
                   />
                   <div>
-                    <div className="text-xs font-semibold text-gray-800">Post Anonymously</div>
-                    <div className="text-[11px] text-gray-500">
-                      Hides your real name and email from other students.
+                    <div className="text-xs font-bold text-slate-800">Post Anonymously</div>
+                    <div className="text-[11px] text-slate-500">
+                      Hides your real name and email address from other students.
                     </div>
                   </div>
                 </label>
               </div>
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-gray-200">
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-xs font-medium hover:bg-gray-50"
+                  className="min-h-[44px] px-4 py-2 border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-bold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium shadow-sm"
+                  className="min-h-[44px] px-5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-bold border border-amber-600 uppercase tracking-wider transition-colors"
                 >
-                  Publish Post
+                  Publish Discussion
                 </button>
               </div>
             </form>
