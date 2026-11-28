@@ -53,45 +53,19 @@ export default function Navbar() {
             <Link href="/forum" className="text-sm font-medium text-gray-700 hover:text-blue-600">
               Community Forum
             </Link>
-
             {!loading && (
               <>
                 {user ? (
                   <div className="flex items-center space-x-4">
-                    <Link
-                      href="/trackers"
-                      className="text-sm font-medium text-gray-700 hover:text-blue-600"
-                    >
+                    <Link href="/trackers" className="text-sm font-medium text-gray-700 hover:text-blue-600">
                       Track Applications
                     </Link>
-                    <Link
-                      href="/messages"
-                      className="text-sm font-medium text-gray-700 hover:text-blue-600"
-                    >
+                    <Link href="/messages" className="text-sm font-medium text-gray-700 hover:text-blue-600">
                       Messages
                     </Link>
-                    <Link
-                      href="/profile"
-                      className="text-sm font-medium text-gray-700 hover:text-blue-600"
-                    >
+                    <Link href="/profile" className="text-sm font-medium text-gray-700 hover:text-blue-600">
                       My Profile
                     </Link>
-                    {user.role === "ADMIN" && (
-                      <div className="flex items-center space-x-2">
-                        <Link
-                          href="/admin/dashboard"
-                          className="text-sm font-medium text-purple-600 hover:text-purple-800 bg-purple-50 px-2.5 py-1 rounded-md"
-                        >
-                          Dashboard
-                        </Link>
-                        <Link
-                          href="/admin/scholarships"
-                          className="text-sm font-medium text-purple-600 hover:text-purple-800 bg-purple-50 px-2.5 py-1 rounded-md"
-                        >
-                          Scholarships
-                        </Link>
-                      </div>
-                    )}
                     <span className="text-sm text-gray-600">
                       Hi, <strong className="text-gray-900">{user.name}</strong> ({user.role})
                     </span>
@@ -104,16 +78,10 @@ export default function Navbar() {
                   </div>
                 ) : (
                   <div className="flex items-center space-x-3">
-                    <Link
-                      href="/login"
-                      className="text-sm font-medium text-gray-700 hover:text-blue-600"
-                    >
+                    <Link href="/login" className="text-sm font-medium text-gray-700 hover:text-blue-600">
                       Log In
                     </Link>
-                    <Link
-                      href="/register"
-                      className="text-sm font-medium bg-blue-600 text-white px-3.5 py-1.5 rounded-md hover:bg-blue-700 shadow-sm"
-                    >
+                    <Link href="/register" className="text-sm font-medium bg-blue-600 text-white px-3.5 py-1.5 rounded-md hover:bg-blue-700 shadow-sm">
                       Register
                     </Link>
                   </div>

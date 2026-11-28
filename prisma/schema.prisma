@@ -1,40 +1,36 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
 datasource db {
   provider = "sqlite"
   url      = "file:./dev.db"
 }
 
-generator client {
-  provider = "prisma-client-js"
-}
-
-// UserAccount schema with Role and Status
 model UserAccount {
-  id           String          @id @default(uuid())
-  email        String          @unique
-  passwordHash String
-  name         String
-  role         String          @default("STUDENT") // "STUDENT" | "ADMIN"
-  status       String          @default("ACTIVE")  // "ACTIVE" | "INACTIVE" | "BANNED"
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  id                  String               @id @default(uuid())
+  email               String               @unique
+  passwordHash        String
+  name                String
+  role                String               @default("STUDENT") // "STUDENT" | "ADMIN" | "PROVIDER"
+  status              String               @default("ACTIVE")  // "ACTIVE" | "INACTIVE" | "BANNED"
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
   studentProfile      StudentProfile?
+  providerProfile     ProviderProfile?
   createdScholarships Scholarship[]        @relation("ScholarshipAuthor")
   trackers            ApplicationTracker[]
   reminders           Reminder[]
-
-  // Phase 4 Community Relations
   forumPosts          ForumPost[]
   comments            Comment[]
   sentMessages        PrivateMessage[]     @relation("SentMessages")
   receivedMessages    PrivateMessage[]     @relation("ReceivedMessages")
 }
 
-// StudentProfile
 model StudentProfile {
   id            String      @id @default(uuid())
   userId        String      @unique
-  user          UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
   gwa           Float?
   university    String?
   program       String?
@@ -42,29 +38,27 @@ model StudentProfile {
   incomeBracket String?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
+  user          UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-// Scholarship with Draft/Publish status
 model Scholarship {
-  id              String         @id @default(uuid())
+  id              String               @id @default(uuid())
   title           String
   provider        String
   description     String
   awardAmount     String?
   deadlineDate    DateTime?
   applicationLink String
-  status          String         @default("DRAFT") // "DRAFT" | "PUBLISHED"
+  status          String               @default("DRAFT") // "DRAFT" | "PUBLISHED"
   authorId        String
-  author          UserAccount    @relation("ScholarshipAuthor", fields: [authorId], references: [id])
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
   criteria        MatchCriteria?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-
   trackers        ApplicationTracker[]
   reminders       Reminder[]
+  author          UserAccount          @relation("ScholarshipAuthor", fields: [authorId], references: [id])
 }
 
-// MatchCriteria
 model MatchCriteria {
   id               String      @id @default(uuid())
   scholarshipId    String      @unique
@@ -78,34 +72,46 @@ model MatchCriteria {
   updatedAt        DateTime    @updatedAt
 }
 
-// ApplicationTracker for students tracking specific scholarships
+model ProviderProfile {
+  id                   String      @id @default(uuid())
+  userId               String      @unique
+  user                 UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationName     String
+  organizationType     String      @default("NGO") // "GovernmentLGU" | "UniversitySchool" | "CorporateCSRFoundation" | "NGO"
+  officialWebsiteUrl   String?
+  verificationProofUrl String?
+  verificationStatus   String      @default("NONE") // "NONE" | "PENDING" | "VERIFIED" | "REJECTED"
+  providerTier         String      @default("BASIC") // "BASIC" | "CAMPAIGN_CREDITS" | "ANNUAL_PARTNER"
+  campaignCredits      Int         @default(0)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+}
+
 model ApplicationTracker {
   id                 String          @id @default(uuid())
   userId             String
-  user               UserAccount     @relation(fields: [userId], references: [id], onDelete: Cascade)
   scholarshipId      String
-  scholarship        Scholarship     @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
   status             String          @default("IN_PROGRESS") // "NOT_STARTED" | "IN_PROGRESS" | "SUBMITTED"
   progressPercentage Float           @default(0.0)
-  checklistItems     ChecklistItem[]
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
+  scholarship        Scholarship     @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+  user               UserAccount     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checklistItems     ChecklistItem[]
 
   @@unique([userId, scholarshipId])
 }
 
-// ChecklistItem for requirements
 model ChecklistItem {
   id          String             @id @default(uuid())
   trackerId   String
-  tracker     ApplicationTracker @relation(fields: [trackerId], references: [id], onDelete: Cascade)
   title       String
   isCompleted Boolean            @default(false)
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
+  tracker     ApplicationTracker @relation(fields: [trackerId], references: [id], onDelete: Cascade)
 }
 
-// Reminder for deadline tracking
 model Reminder {
   id               String      @id @default(uuid())
   userId           String
@@ -120,7 +126,6 @@ model Reminder {
   updatedAt        DateTime    @updatedAt
 }
 
-// ForumPost with upvoting, resolved status, and anonymity
 model ForumPost {
   id          String      @id @default(uuid())
   authorId    String
@@ -136,7 +141,6 @@ model ForumPost {
   updatedAt   DateTime    @updatedAt
 }
 
-// Comment on ForumPost
 model Comment {
   id          String      @id @default(uuid())
   postId      String
@@ -149,7 +153,6 @@ model Comment {
   updatedAt   DateTime    @updatedAt
 }
 
-// PrivateMessage with anonymity option
 model PrivateMessage {
   id          String      @id @default(uuid())
   senderId    String
