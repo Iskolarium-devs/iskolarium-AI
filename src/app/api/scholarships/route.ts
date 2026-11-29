@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 
+// GET /api/scholarships - list scholarships (admins see all, students see only PUBLISHED)
 export async function GET(req: Request) {
   try {
     const user = await getCurrentUser();
@@ -9,6 +10,7 @@ export async function GET(req: Request) {
     const statusFilter = searchParams.get("status");
 
     const whereClause: Record<string, unknown> = {};
+
     if (user?.role === "ADMIN") {
       if (statusFilter) {
         whereClause.status = statusFilter;
@@ -33,13 +35,11 @@ export async function GET(req: Request) {
     return NextResponse.json({ scholarships });
   } catch (error) {
     console.error("List scholarships error:", error);
-    return NextResponse.json(
-      { error: "Failed to fetch scholarships", detail: error instanceof Error ? error.message : "Unknown error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to fetch scholarships" }, { status: 500 });
   }
 }
 
+// POST /api/scholarships - Admin creates a scholarship
 export async function POST(req: Request) {
   try {
     const user = await getCurrentUser();
@@ -86,7 +86,7 @@ export async function POST(req: Request) {
                 maxIncomeBracket: criteria.maxIncomeBracket || null,
               },
             }
-        : undefined,
+          : undefined,
       },
       include: {
         criteria: true,
@@ -96,9 +96,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ scholarship }, { status: 201 });
   } catch (error) {
     console.error("Create scholarship error:", error);
-    return NextResponse.json(
-      { error: "Failed to create scholarship", detail: error instanceof Error ? error.message : "Unknown error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to create scholarship" }, { status: 500 });
   }
 }
