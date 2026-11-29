@@ -40,7 +40,27 @@ export async function GET(_req: Request, { params }: Params) {
     // Reverse to chronological order for display
     const messages = [...recent].reverse();
 
-    return NextResponse.json({ pinned, messages, myRole: membership.role });
+    const group = await prisma.announcementGroup.findUnique({
+      where: { id: groupId },
+      include: { _count: { select: { members: true } } },
+    });
+    return NextResponse.json({
+      group: group ? {
+        id: group.id,
+        name: group.name,
+        description: group.description,
+        inviteCode: group.inviteCode,
+        category: group.category,
+        announcementOnly: group.announcementOnly,
+        isOfficialProvider: group.isOfficialProvider,
+        isPrivate: group.isPrivate,
+        memberCount: group._count.members,
+        myRole: membership.role,
+      } : null,
+      pinned,
+      messages,
+      myRole: membership.role,
+    });
   } catch (error) {
     console.error("Get messages error:", error);
     return NextResponse.json({ error: "Failed to fetch messages" }, { status: 500 });

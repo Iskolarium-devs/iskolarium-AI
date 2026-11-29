@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 
-// POST /api/groups/join — join a group via invite code
+// POST /api/groups/join — join a group via invite code (enforces private scholar gate)
 export async function POST(req: Request) {
   try {
     const user = await getCurrentUser();
@@ -18,18 +18,39 @@ export async function POST(req: Request) {
     }
 
     const group = await prisma.announcementGroup.findUnique({
-      where: { inviteCode },
+      where: { inviteCode: inviteCode.trim() },
     });
     if (!group) {
       return NextResponse.json({ error: "Invalid invite code." }, { status: 404 });
     }
 
-    // Upsert: idempotent — joining twice stays a MEMBER (won't downgrade an ADMIN)
     const existing = await prisma.groupMember.findUnique({
       where: { groupId_userId: { groupId: group.id, userId: user.id } },
     });
 
     if (!existing) {
+      if (group.isPrivate && user.role !== "ADMIN" && group.creatorId !== user.id) {
+        const acceptedApp = await prisma.application.findFirst({
+          where: {
+            studentId: user.id,
+            status: "ACCEPTED",
+            scholarship: {
+              linkedGroupId: group.id,
+            },
+          },
+        });
+
+        if (!acceptedApp) {
+          return NextResponse.json(
+            {
+              error:
+                "This is a private scholar group. Only students accepted into the linked scholarship can join.",
+            },
+            { status: 403 }
+          );
+        }
+      }
+
       await prisma.groupMember.create({
         data: { groupId: group.id, userId: user.id, role: "MEMBER" },
       });

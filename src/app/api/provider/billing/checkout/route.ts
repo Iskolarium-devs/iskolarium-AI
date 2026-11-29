@@ -6,13 +6,13 @@ const PLAN_CONFIG = {
   CAMPAIGN_PASS: {
     name: "Iskolarium Direct-Apply Campaign Pass",
     description:
-      "Unlock Direct In-App Applications, Gatekeeper ATS scoring, and Scholar GC auto-enrollment for 1 scholarship.",
+      "Unlock Direct In-App Applications, Automatic Applicant Screening scoring, and Scholar GC auto-enrollment for 1 scholarship.",
     amountCentavos: 350000,
   },
   ANNUAL_PARTNER: {
     name: "Iskolarium Annual Partner Subscription",
     description:
-      "Unlimited Direct In-App Applications, Gatekeeper ATS filtering, CSV exports, and Official Scholar GCs for 365 days.",
+      "Unlimited Direct In-App Applications, Automatic Applicant Screening, CSV exports, and Official Scholar GCs for 365 days.",
     amountCentavos: 1500000,
   },
 } as const;

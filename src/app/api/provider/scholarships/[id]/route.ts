@@ -295,6 +295,9 @@ export async function PATCH(req: Request, { params }: Params) {
           typeof updateData.title === "string" ? updateData.title : existing.title;
         const providerLabel =
           providerAccount.organizationName || providerAccount.name;
+        const inviteCode = Array.from({ length: 8 }, () =>
+          "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]
+        ).join("");
         const createdGroup = await tx.announcementGroup.create({
           data: {
             name: `${grantTitle.slice(0, 62)} Scholars`,
@@ -305,6 +308,7 @@ export async function PATCH(req: Request, { params }: Params) {
             category: "General",
             announcementOnly: true,
             isOfficialProvider: isVerified,
+            inviteCode,
             creatorId: providerAccount.id,
             members: {
               create: {

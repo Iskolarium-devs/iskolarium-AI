@@ -74,6 +74,7 @@ export default function Navbar() {
       }
       setUser(null);
       setMobileMenuOpen(false);
+      try { sessionStorage.removeItem("iskolarium_loaded"); } catch {}
       window.location.href = "/";
     }
   };
@@ -158,9 +159,9 @@ export default function Navbar() {
     <header className="sticky top-3 z-50 w-full pointer-events-none">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pointer-events-auto">
         <div className="nav-pill-shell px-3 sm:px-4 py-2 flex items-center justify-between gap-3">
-          {/* Left: Iskolarium Logo & Brand Wordmark */}
+          {/* Left: Iskolarium Logo & Brand Wordmark - Role-aware link */}
           <Link
-            href="/"
+            href={user?.role === "PROVIDER" ? "/provider" : user?.role === "ADMIN" ? "/admin" : "/"}
             className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-full hover:opacity-90 transition-opacity shrink-0"
           >
             <div className="w-8 h-8 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center p-1 shrink-0">
@@ -184,10 +185,10 @@ export default function Navbar() {
             aria-label="Primary Navigation"
           >
             {navLinks.map((item) => {
-              const isActive =
-                item.href === "/"
-                  ? pathname === "/"
-                  : !item.href.startsWith("/#") && pathname.startsWith(item.href);
+              const isExactOnly = item.href === "/" || item.href === "/provider" || item.href === "/admin";
+              const isActive = isExactOnly
+                ? pathname === item.href
+                : !item.href.startsWith("/#") && (pathname === item.href || pathname.startsWith(item.href + "/"));
 
               return (
                 <Link
@@ -282,10 +283,10 @@ export default function Navbar() {
           <div className="md:hidden mt-2 bg-white border border-[#E2E8F0] rounded-2xl p-4 space-y-3 shadow-md">
             <nav className="space-y-1" aria-label="Mobile Navigation">
               {navLinks.map((item) => {
-                const isActive =
-                  item.href === "/"
-                    ? pathname === "/"
-                    : !item.href.startsWith("/#") && pathname.startsWith(item.href);
+                const isExactOnly = item.href === "/" || item.href === "/provider" || item.href === "/admin";
+                const isActive = isExactOnly
+                  ? pathname === item.href
+                  : !item.href.startsWith("/#") && (pathname === item.href || pathname.startsWith(item.href + "/"));
 
                 return (
                   <Link

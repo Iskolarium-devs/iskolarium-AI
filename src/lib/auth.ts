@@ -59,3 +59,12 @@ export async function getCurrentUser() {
 }
 
 export { TOKEN_COOKIE_NAME };
+
+export async function requireAuth() {
+  const user = await getCurrentUser();
+  if (!user) {
+    // This will be called from Server Components where we can redirect
+    throw new Error("UNAUTHENTICATED");
+  }
+  return user;
+}

@@ -55,6 +55,7 @@ interface ProviderOverviewData {
     category: string;
     announcementOnly: boolean;
     isOfficialProvider: boolean;
+    isPrivate?: boolean;
     createdAt: string;
     memberCount: number;
     messageCount: number;
@@ -82,6 +83,7 @@ export function ProviderPortalClient() {
   const [gcDesc, setGcDesc] = useState("");
   const [gcCategory, setGcCategory] = useState("General");
   const [gcAnnounceOnly, setGcAnnounceOnly] = useState(true);
+  const [gcIsPrivate, setGcIsPrivate] = useState(false);
   const [gcCreating, setGcCreating] = useState(false);
   const [gcError, setGcError] = useState("");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -169,6 +171,7 @@ export function ProviderPortalClient() {
           description: gcDesc.trim() || undefined,
           category: gcCategory,
           announcementOnly: gcAnnounceOnly,
+          isPrivate: gcIsPrivate,
         }),
       });
       const json = await res.json();
@@ -179,6 +182,7 @@ export function ProviderPortalClient() {
       setGcName("");
       setGcDesc("");
       setGcAnnounceOnly(true);
+      setGcIsPrivate(false);
       fetchOverview();
     } catch (err) {
       setGcError(err instanceof Error ? err.message : "Failed to create group.");
@@ -256,23 +260,23 @@ export function ProviderPortalClient() {
             {/* Top Provider Header & Verification + Billing Banner */}
             <section className="provider-stagger surface-card p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
               <div className="space-y-2.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#EFF6FF] text-[#0A4DA2] border border-[#BFDBFE]">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap font-bold uppercase tracking-wider bg-[#EEF2FF] text-[#3730A3] border border-[#C7D2FE]">
                     <GraduationCapIcon className="w-3.5 h-3.5 text-current" />
                     Provider Portal
                   </span>
 
                   {status === "VERIFIED" ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap font-bold uppercase tracking-wider bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]">
                       <ShieldCheckIcon className="w-3.5 h-3.5 text-current" />
-                      Verified Organization · Live Publishing Active
+                      Verified Organization
                     </span>
                   ) : status === "PENDING" ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#FEF9C3] text-[#854D0E] border border-[#FDE047]">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap font-bold uppercase tracking-wider bg-[#FEF9C3] text-[#854D0E] border border-[#FDE047]">
                       Verification Pending Admin Review
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap font-bold uppercase tracking-wider bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
                       Verification {status === "REJECTED" ? "Declined" : "Required"}
                     </span>
                   )}
@@ -280,15 +284,15 @@ export function ProviderPortalClient() {
                   {data.provider.providerTier === "ANNUAL" &&
                   (!data.provider.annualExpiresAt ||
                     new Date(data.provider.annualExpiresAt).getTime() > Date.now()) ? (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]">
-                      Annual Partner
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap font-bold uppercase tracking-wider bg-gradient-to-r from-[#FFFBEB] via-[#FEF3C7] to-[#FDE68A] text-[#92400E] border border-[#F59E0B] shadow-xs">
+                      ✦ Annual Partner
                     </span>
                   ) : (data.provider.campaignCredits ?? 0) > 0 ? (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#EFF6FF] text-[#0A4DA2] border border-[#BFDBFE] tabular-nums-strict">
-                      Campaign Credits: {data.provider.campaignCredits}
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap font-bold uppercase tracking-wider bg-gradient-to-r from-[#FFFBEB] to-[#FEF3C7] text-[#92400E] border border-[#F59E0B] tabular-nums-strict">
+                      ✦ Campaign Credits: {data.provider.campaignCredits}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0]">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap font-bold uppercase tracking-wider bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0]">
                       Verified Basic
                     </span>
                   )}
@@ -328,7 +332,20 @@ export function ProviderPortalClient() {
                     Update &amp; Resubmit Verification →
                   </Link>
                 )}
-                <button
+                {data.provider.providerTier === "ANNUAL" && (!data.provider.annualExpiresAt || new Date(data.provider.annualExpiresAt).getTime() > Date.now()) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBillingTargetId(undefined);
+                      setBillingModalOpen(true);
+                    }}
+                    className="min-h-[42px] px-4 py-2.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-[#FCD34D] to-[#FBBF24] hover:brightness-95 border border-[#D97706] text-[#78350F] text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                  >
+                    <span>✦</span>
+                    <span>View Plan</span>
+                  </button>
+                ) : (
+                  <button
                   type="button"
                   onClick={() => {
                     setBillingTargetId(undefined);
@@ -338,6 +355,7 @@ export function ProviderPortalClient() {
                 >
                   Upgrade / Buy Campaign Pass
                 </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -515,7 +533,7 @@ export function ProviderPortalClient() {
                                 href={`/provider/scholarships/${item.id}/applications`}
                                 className="px-3.5 py-1.5 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-xs font-bold"
                               >
-                                Gatekeeper ATS
+                                Review Applicants ({appCount})
                               </Link>
                             )}
                             <button
@@ -596,6 +614,15 @@ export function ProviderPortalClient() {
                               {gc.isOfficialProvider && (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]">
                                   Official
+                                </span>
+                              )}
+                              {gc.isPrivate ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#EFF6FF] text-[#0A4DA2] border border-[#BFDBFE]">
+                                  Private · Accepted Only
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0]">
+                                  Public
                                 </span>
                               )}
                               {gc.announcementOnly && (
@@ -755,6 +782,53 @@ export function ProviderPortalClient() {
                 <option value="Local Gov">Local Gov</option>
                 <option value="University">University</option>
               </select>
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-xs font-bold text-[#0F172A]">
+                Who Can Join (Visibility)
+              </span>
+              <div className="grid grid-cols-1 gap-2">
+                <label
+                  className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${
+                    !gcIsPrivate
+                      ? "bg-[#EFF6FF] border-[#0A4DA2]"
+                      : "bg-[#F8FAFC] border-[#E2E8F0] hover:border-[#CBD5E1]"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="gcVisibility"
+                    checked={!gcIsPrivate}
+                    onChange={() => setGcIsPrivate(false)}
+                    className="w-4 h-4 mt-0.5 accent-[#0A4DA2] cursor-pointer"
+                  />
+                  <span className="text-xs text-[#334155]">
+                    <strong className="block text-[#0F172A]">Public (Open to All Students)</strong>
+                    Listed in Discover GCs so students still gathering requirements can join and ask questions.
+                  </span>
+                </label>
+
+                <label
+                  className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${
+                    gcIsPrivate
+                      ? "bg-[#EFF6FF] border-[#0A4DA2]"
+                      : "bg-[#F8FAFC] border-[#E2E8F0] hover:border-[#CBD5E1]"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="gcVisibility"
+                    checked={gcIsPrivate}
+                    onChange={() => setGcIsPrivate(true)}
+                    className="w-4 h-4 mt-0.5 accent-[#0A4DA2] cursor-pointer"
+                  />
+                  <span className="text-xs text-[#334155]">
+                    <strong className="block text-[#0F172A]">Private (Accepted Scholars Only)</strong>
+                    Hidden from public discovery. Students are enrolled automatically only after you accept their application.
+                  </span>
+                </label>
+              </div>
             </div>
 
             <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] cursor-pointer">

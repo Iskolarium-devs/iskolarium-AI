@@ -101,6 +101,7 @@ export async function GET() {
         category: g.category,
         announcementOnly: g.announcementOnly,
         isOfficialProvider: g.isOfficialProvider,
+        isPrivate: g.isPrivate,
         createdAt: g.createdAt,
         memberCount: g._count.members,
         messageCount: g._count.messages,

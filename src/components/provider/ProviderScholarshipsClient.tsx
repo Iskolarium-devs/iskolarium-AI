@@ -385,7 +385,7 @@ export function ProviderScholarshipsClient() {
                         href={`/provider/scholarships/${item.id}/applications`}
                         className="px-4 py-2 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-xs font-bold transition-colors"
                       >
-                        Gatekeeper ATS
+                        Review Applicants ({item._count?.applications ?? 0})
                       </Link>
                     )}
                     <button

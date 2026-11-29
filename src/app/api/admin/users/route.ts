@@ -40,7 +40,7 @@ export async function GET() {
             trackers: true,
             forumPosts: true,
             comments: true,
-            providedScholarships: true,
+            providerScholarships: true,
             createdGroups: true,
           },
         },

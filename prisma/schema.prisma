@@ -223,6 +223,7 @@ model AnnouncementGroup {
   category           String      @default("General")
   announcementOnly   Boolean     @default(false)
   isOfficialProvider Boolean     @default(false)
+  isPrivate          Boolean     @default(false)
   creatorId          String
   createdAt          DateTime    @default(now())
   creator            UserAccount @relation("GroupCreator", fields: [creatorId], references: [id], onDelete: Cascade)

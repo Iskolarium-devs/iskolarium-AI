@@ -59,6 +59,29 @@ export async function middleware(request: NextRequest) {
   const token = request.cookies.get(TOKEN_COOKIE_NAME)?.value;
   const payload = token ? await verifyJwt(token) : null;
 
+  // ── Redirect PROVIDER away from STUDENT routes (/, /dashboard, /trackers) ───
+  if (payload?.role === "PROVIDER") {
+    if (
+      pathname === "/" ||
+      pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/trackers")
+    ) {
+      return NextResponse.redirect(new URL("/provider", request.url));
+    }
+  }
+
+  // ── Redirect ADMIN away from STUDENT/PROVIDER routes (/, /dashboard, /trackers, /provider) ───
+  if (payload?.role === "ADMIN") {
+    if (
+      pathname === "/" ||
+      pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/trackers") ||
+      pathname.startsWith("/provider")
+    ) {
+      return NextResponse.redirect(new URL("/admin", request.url));
+    }
+  }
+
   // ── /dashboard — authenticated STUDENT (or fallback for any role) ──────────
   if (pathname.startsWith("/dashboard")) {
     if (!payload) {
@@ -73,6 +96,20 @@ export async function middleware(request: NextRequest) {
     // ADMIN users belong in /admin
     if (payload.role === "ADMIN") {
       return NextResponse.redirect(new URL("/admin", request.url));
+    }
+    return NextResponse.next();
+  }
+
+  // ── /trackers — STUDENT only ──────────────────────────────────────────────
+  if (pathname.startsWith("/trackers")) {
+    if (!payload) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("callbackUrl", pathname);
+      return NextResponse.redirect(loginUrl);
+    }
+    if (payload.role !== "STUDENT") {
+      const fallback = payload.role === "ADMIN" ? "/admin" : "/provider";
+      return NextResponse.redirect(new URL(fallback, request.url));
     }
     return NextResponse.next();
   }

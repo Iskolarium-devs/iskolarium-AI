@@ -27,6 +27,7 @@ interface GroupInfo {
   category: string;
   announcementOnly: boolean;
   isOfficialProvider?: boolean;
+  isPrivate?: boolean;
   memberCount: number;
   myRole: "ADMIN" | "MEMBER" | null;
 }
@@ -87,6 +88,7 @@ export default function GroupRoomPage() {
       setMessages(data.messages ?? []);
       setPinned(data.pinned ?? []);
       setMyRole(data.myRole ?? null);
+      if (data.group) setGroupInfo(data.group);
     } catch {
       // silent
     } finally {
@@ -187,13 +189,13 @@ export default function GroupRoomPage() {
     }
   };
 
-  const handleToggleAnnouncementOnly = async () => {
+  const handleTogglePrivate = async () => {
     if (!groupInfo) return;
     try {
       const res = await fetch(`/api/groups/${groupId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ announcementOnly: !groupInfo.announcementOnly }),
+        body: JSON.stringify({ isPrivate: !groupInfo.isPrivate }),
       });
       if (res.ok) {
         fetchGroupInfo();
@@ -203,10 +205,28 @@ export default function GroupRoomPage() {
     }
   };
 
+  const handleToggleAnnouncementOnly = async () => {
+    if (!groupInfo) return;
+    const nextVal = !groupInfo.announcementOnly;
+    setGroupInfo((prev) => (prev ? { ...prev, announcementOnly: nextVal } : prev));
+    try {
+      const res = await fetch(`/api/groups/${groupId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ announcementOnly: nextVal }),
+      });
+      if (!res.ok) {
+        setGroupInfo((prev) => (prev ? { ...prev, announcementOnly: !nextVal } : prev));
+      }
+    } catch {
+      setGroupInfo((prev) => (prev ? { ...prev, announcementOnly: !nextVal } : prev));
+    }
+  };
+
   const handleCopyInvite = () => {
     if (!groupInfo) return;
     const url = `${window.location.origin}/groups/join?code=${groupInfo.inviteCode}`;
-    navigator.clipboard.writeText(url).catch(() => {});
+    if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(url).catch(() => {}); } else { const el = document.createElement("textarea"); el.value = url; document.body.appendChild(el); el.select(); document.execCommand("copy"); document.body.removeChild(el); }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -262,6 +282,11 @@ export default function GroupRoomPage() {
                     <span>Official Provider</span>
                   </span>
                 )}
+                {groupInfo?.isPrivate && (
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#0A4DA2] border border-[#BFDBFE] uppercase tracking-wide shrink-0">
+                    Private · Accepted Only
+                  </span>
+                )}
                 {groupInfo?.category && (
                   <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] uppercase tracking-wide shrink-0">
                     {groupInfo.category}
@@ -274,16 +299,28 @@ export default function GroupRoomPage() {
                 )}
               </div>
               <p className="text-[11px] text-[#64748B] tabular-nums-strict">
-                {groupInfo?.memberCount ?? "—"} member{groupInfo?.memberCount !== 1 ? "s" : ""} · Syncs every 6s
+                Total members: {groupInfo?.memberCount ?? 0}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {groupInfo && (
+              <span
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 ${
+                  groupInfo.isPrivate
+                    ? "bg-[#EFF6FF] border-[#BFDBFE] text-[#0A4DA2]"
+                    : "bg-[#F8FAFC] border-[#E2E8F0] text-[#475569]"
+                }`}
+                title="Visibility is locked when the GC is created"
+              >
+                <span>{groupInfo.isPrivate ? "Private · Locked" : "Public · Locked"}</span>
+              </span>
+            )}
             {myRole === "ADMIN" && (
               <button
                 type="button"
                 onClick={handleToggleAnnouncementOnly}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer hidden sm:inline-flex items-center gap-1.5 ${
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                   isAnnouncementOnly
                     ? "bg-[#FEF3C7] border-[#FDE047] text-[#854D0E] hover:bg-[#FEF9C3]"
                     : "bg-white border-[#CBD5E1] text-[#475569] hover:border-[#0A4DA2] hover:text-[#0A4DA2]"

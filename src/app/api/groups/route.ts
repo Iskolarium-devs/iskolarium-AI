@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 
-// GET /api/groups — list all groups with member count and current user membership
+// GET /api/groups — list public groups + private groups the user belongs to
 export async function GET() {
   try {
     const user = await getCurrentUser();
@@ -10,7 +10,19 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const whereClause =
+      user.role === "ADMIN"
+        ? {}
+        : {
+            OR: [
+              { isPrivate: false },
+              { creatorId: user.id },
+              { members: { some: { userId: user.id } } },
+            ],
+          };
+
     const groups = await prisma.announcementGroup.findMany({
+      where: whereClause,
       orderBy: [{ isOfficialProvider: "desc" }, { createdAt: "desc" }],
       include: {
         _count: { select: { members: true } },
@@ -22,20 +34,26 @@ export async function GET() {
       },
     });
 
-    const result = groups.map((g) => ({
-      id: g.id,
-      name: g.name,
-      description: g.description,
-      inviteCode: g.inviteCode,
-      category: g.category,
-      announcementOnly: g.announcementOnly,
-      isOfficialProvider: g.isOfficialProvider,
-      creatorId: g.creatorId,
-      creatorName: g.creator.name,
-      createdAt: g.createdAt,
-      memberCount: g._count.members,
-      myRole: g.members[0]?.role ?? null, // null = not a member
-    }));
+    const result = groups.map((g) => {
+      const isMemberOrOwner =
+        g.members.length > 0 || g.creatorId === user.id || user.role === "ADMIN";
+
+      return {
+        id: g.id,
+        name: g.name,
+        description: g.description,
+        inviteCode: isMemberOrOwner ? g.inviteCode : null,
+        category: g.category,
+        announcementOnly: g.announcementOnly,
+        isOfficialProvider: g.isOfficialProvider,
+        isPrivate: g.isPrivate,
+        creatorId: g.creatorId,
+        creatorName: g.creator.name,
+        createdAt: g.createdAt,
+        memberCount: g._count.members,
+        myRole: g.members[0]?.role ?? null, // null = not a member
+      };
+    });
 
     return NextResponse.json({ groups: result });
   } catch (error) {
@@ -67,7 +85,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { name, description, category, announcementOnly } = body;
+    const { name, description, category, announcementOnly, isPrivate } = body;
 
     if (!name || typeof name !== "string" || name.trim().length === 0) {
       return NextResponse.json({ error: "Group name is required." }, { status: 400 });
@@ -79,6 +97,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Description must be 250 characters or fewer." }, { status: 400 });
     }
 
+    const inviteCode = Array.from({ length: 8 }, () =>
+      "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]
+    ).join("");
+
     const group = await prisma.announcementGroup.create({
       data: {
         name: name.trim(),
@@ -86,6 +108,8 @@ export async function POST(req: Request) {
         category: category || "General",
         announcementOnly: Boolean(announcementOnly),
         isOfficialProvider: isVerifiedProvider,
+        isPrivate: Boolean(isPrivate),
+        inviteCode,
         creatorId: user.id,
         // Auto-add creator as ADMIN member
         members: {

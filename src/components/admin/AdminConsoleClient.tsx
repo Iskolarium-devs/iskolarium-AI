@@ -69,7 +69,7 @@ interface AdminUserItem {
     trackers: number;
     forumPosts: number;
     comments: number;
-    providedScholarships: number;
+    providerScholarships: number;
     createdGroups: number;
   };
 }
@@ -161,7 +161,13 @@ export function AdminConsoleClient({ currentAdminId }: { currentAdminId: string 
       ]);
 
       if (!mRes.ok || !uRes.ok || !sRes.ok || !gRes.ok) {
-        throw new Error("Failed to load administrator console data.");
+        const failed = [
+          !mRes.ok && `metrics (${mRes.status})`,
+          !uRes.ok && `users (${uRes.status})`,
+          !sRes.ok && `scholarships (${sRes.status})`,
+          !gRes.ok && `groups (${gRes.status})`,
+        ].filter(Boolean).join(", ");
+        throw new Error(`Failed to load administrator console data: ${failed}`);
       }
 
       const [mJson, uJson, sJson, gJson] = await Promise.all([
@@ -1177,7 +1183,7 @@ export function AdminConsoleClient({ currentAdminId }: { currentAdminId: string 
                             {u.role === "PROVIDER" && (
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#64748B] tabular-nums-strict">
                                 <span>Type: {u.organizationType || "Unspecified"}</span>
-                                <span>{u._count.providedScholarships} grants</span>
+                                <span>{u._count.providerScholarships} grants</span>
                                 <span>{u._count.createdGroups} GCs</span>
                                 {u.officialWebsiteUrl && (
                                   <a

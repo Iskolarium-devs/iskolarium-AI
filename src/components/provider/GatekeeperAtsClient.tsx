@@ -183,12 +183,12 @@ export function GatekeeperAtsClient({ scholarshipId }: { scholarshipId: string }
       );
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error || "Failed to load Gatekeeper ATS.");
+        throw new Error(json.error || "Failed to load Review Applicants.");
       }
       setData(json as AtsResponse);
       setError("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load Gatekeeper ATS.");
+      setError(err instanceof Error ? err.message : "Failed to load Review Applicants.");
     } finally {
       setLoading(false);
     }
@@ -318,7 +318,7 @@ export function GatekeeperAtsClient({ scholarshipId }: { scholarshipId: string }
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#EFF6FF] text-[#0A4DA2] border border-[#BFDBFE]">
                 <ShieldCheckIcon className="w-3 h-3 text-current" />
-                Gatekeeper ATS
+                Review Applicants
               </span>
               {data?.scholarship.linkedGroup && (
                 <Link
@@ -407,7 +407,7 @@ export function GatekeeperAtsClient({ scholarshipId }: { scholarshipId: string }
         <section className="surface-card p-4 sm:p-5 space-y-4">
           <div
             role="tablist"
-            aria-label="Gatekeeper Candidate Separation"
+            aria-label="Applicant Eligibility Filter"
             className="flex items-center gap-6 border-b border-[#E2E8F0]"
           >
             <button

@@ -12,30 +12,22 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     const el = containerRef.current;
     if (!el) return;
 
-    // Check prefers-reduced-motion
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
+    if (window.__lenis) {
+      window.__lenis.scrollTo(0, { immediate: true });
+    } else {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    }
 
-    if (prefersReducedMotion) {
-      gsap.set(el, { opacity: 1, y: 0, clearProps: "all" });
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      gsap.set(el, { opacity: 1, y: 0 });
       return;
     }
 
-    // Scroll top instantaneously upon route change for predictable reading position
-    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-
-    // Snappy, asymmetric entrance animation (220ms duration, power2.out)
+    gsap.killTweensOf(el);
     gsap.fromTo(
       el,
-      { opacity: 0, y: 6 },
-      {
-        opacity: 1,
-        y: 0,
-        duration: 0.22,
-        ease: "power2.out",
-        clearProps: "all",
-      }
+      { opacity: 0, y: 8 },
+      { opacity: 1, y: 0, duration: 0.28, ease: "power3.out", force3D: true, clearProps: "transform" }
     );
   }, [pathname]);
 

@@ -242,6 +242,9 @@ export async function POST(req: Request) {
       let finalLinkedGroupId = requestedLinkedGroupId;
       if (applicationMode === "DIRECT_IN_APP" && autoCreateGc) {
         const gcName = `${title.slice(0, 62)} Scholars`;
+        const inviteCode = Array.from({ length: 8 }, () =>
+          "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]
+        ).join("");
         const createdGroup = await tx.announcementGroup.create({
           data: {
             name: gcName,
@@ -252,6 +255,7 @@ export async function POST(req: Request) {
             category: "General",
             announcementOnly: true,
             isOfficialProvider: isVerified,
+            inviteCode,
             creatorId: providerAccount.id,
             members: {
               create: {

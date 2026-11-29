@@ -90,7 +90,7 @@ export async function GET(
       where: { id },
       include: {
         author: { select: { id: true, name: true, role: true } },
-        upvotedBy: user ? { where: { userId: user.id } } : false,
+        upvotesRel: user ? { where: { userId: user.id } } : false,
         comments: {
           include: {
             author: { select: { id: true, name: true, role: true } },
@@ -106,7 +106,7 @@ export async function GET(
 
     const isAuthorAdmin = user?.role === "ADMIN";
     const isViewerPostAuthor = user?.id === post.authorId;
-    const hasUpvoted = Boolean(post.upvotedBy && post.upvotedBy.length > 0);
+    const hasUpvoted = Boolean(post.upvotesRel && post.upvotesRel.length > 0);
 
     const safePost = {
       ...post,

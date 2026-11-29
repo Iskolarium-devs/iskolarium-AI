@@ -186,14 +186,23 @@
   },
   "active": "40ff3e4baaa2cb01",
   "lastOpenFiles": [
+    "src/app/api/auth/logout/route.ts",
+    "src/app/api/auth/logout",
+    "tsconfig.tsbuildinfo",
+    "src/components/profile/ProfileClients.tsx",
+    "src/components/profile/StudentProfileClient.tsx",
+    "src/components/profile",
+    "src/components/groups/GroupsClient.tsx",
+    "src/components/groups",
+    "src/components/trackers/TrackersClient.tsx",
+    "src/components/trackers",
+    "src/components/home/HomeClient.tsx",
+    "public/pixel-bg.png",
+    "public/logo.png",
+    "public/desktop-mockup.png",
     "README.md",
     "AGENT.md",
-    "src/components/PixelGraphics.tsx",
-    "src/components/OutlineIcons.tsx",
-    "public/desktop-mockup.png",
-    "public/pixel-bg.png",
     "AGENTS.md",
-    "roadmap.md",
-    "_docs"
+    "roadmap.md"
   ]
 }

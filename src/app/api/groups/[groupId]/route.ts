@@ -57,6 +57,10 @@ export async function PATCH(req: Request, { params }: Params) {
       updateData.announcementOnly = Boolean(body.announcementOnly);
     }
 
+    if (body.isPrivate !== undefined) {
+      updateData.isPrivate = Boolean(body.isPrivate);
+    }
+
     const group = await prisma.announcementGroup.update({
       where: { id: groupId },
       data: updateData,

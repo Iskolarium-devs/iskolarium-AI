@@ -13,7 +13,7 @@ export async function GET() {
     const posts = await prisma.forumPost.findMany({
       include: {
         author: { select: { id: true, name: true, role: true } },
-        upvotedBy: { where: { userId: user.id } },
+        upvotesRel: { where: { userId: user.id } },
         _count: { select: { comments: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -22,7 +22,7 @@ export async function GET() {
     const safePosts = posts.map((post) => {
       const isViewerAuthor = user && user.id === post.authorId;
       const isAuthorAdmin = user && user.role === "ADMIN";
-      const hasUpvoted = Boolean(post.upvotedBy && post.upvotedBy.length > 0);
+      const hasUpvoted = Boolean(post.upvotesRel && post.upvotesRel.length > 0);
 
       return {
         id: post.id,
