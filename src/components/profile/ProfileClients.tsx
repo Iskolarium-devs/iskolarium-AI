@@ -28,6 +28,7 @@ export function StudentProfileClient({ user }: StudentProfileClientProps) {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [gwaTouched, setGwaTouched] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: "success" | "error" } | null>(null);
   const router = useRouter();
@@ -98,10 +99,15 @@ export function StudentProfileClient({ user }: StudentProfileClientProps) {
         throw new Error("Failed to save profile");
       }
 
+      setRedirecting(true);
       setMessage({
-        text: "Profile saved. Your predictive scholarship scores have been recalculated.",
+        text: "Profile saved. Recalculating your predictive scholarship scores...",
         type: "success",
       });
+      setTimeout(() => {
+        router.push("/");
+        router.refresh();
+      }, 1250);
     } catch (err: unknown) {
       setMessage({
         text: err instanceof Error ? err.message : "Error saving profile",
@@ -123,6 +129,42 @@ export function StudentProfileClient({ user }: StudentProfileClientProps) {
             <div className="h-12 bg-[#F1F5F9] rounded-xl animate-pulse" />
           </div>
           <div className="h-12 bg-[#F1F5F9] rounded-xl animate-pulse" />
+        </div>
+      </div>
+    );
+  }
+
+  if (redirecting) {
+    return (
+      <div className="max-w-xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+        <div className="surface-card p-8 sm:p-10 text-center space-y-5">
+          <div className="w-16 h-16 mx-auto rounded-full bg-[#DCFCE7] border-2 border-[#86EFAC] text-[#15803D] flex items-center justify-center animate-profile-pop">
+            <CheckIcon className="w-8 h-8 text-current" />
+          </div>
+          <div className="space-y-1.5">
+            <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-[#15803D]">
+              Scoring Calibrated
+            </span>
+            <h1 className="text-2xl font-bold text-[#0F172A]">
+              Profile Saved!
+            </h1>
+            <p className="text-xs sm:text-sm text-[#475569] max-w-sm mx-auto leading-relaxed">
+              Your Match % scores have been updated. Taking you back to your personalized scholarship feed...
+            </p>
+          </div>
+          <div className="max-w-xs mx-auto pt-1">
+            <div className="w-full h-1.5 bg-[#E2E8F0] rounded-full overflow-hidden">
+              <div className="h-full bg-[#0A4DA2] rounded-full animate-profile-progress" />
+            </div>
+          </div>
+          <div className="pt-2">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-xs font-bold transition-colors"
+            >
+              <span>Go to Feed Now →</span>
+            </Link>
+          </div>
         </div>
       </div>
     );

@@ -42,12 +42,19 @@ export function RoleOnboardingClient({
   const isResubmittingRejected =
     initialRole === "PROVIDER" && initialVerificationStatus === "REJECTED";
 
-  const [step, setStep] = useState<"choose" | "provider-verify">(
+  const [step, setStep] = useState<"choose" | "student-profile" | "provider-verify">(
     isResubmittingRejected ? "provider-verify" : "choose"
   );
   const [selectedRole, setSelectedRole] = useState<SelectableRole>(
     isResubmittingRejected ? "PROVIDER" : "STUDENT"
   );
+
+  // Student Step 02 profile state
+  const [gwa, setGwa] = useState("");
+  const [incomeBracket, setIncomeBracket] = useState("");
+  const [city, setCity] = useState("");
+  const [program, setProgram] = useState("");
+  const [university, setUniversity] = useState("");
 
   // Provider form state
   const [organizationName, setOrganizationName] = useState(initialOrgName ?? "");
@@ -275,22 +282,40 @@ export function RoleOnboardingClient({
     };
   }, [step]);
 
-  const handleStudentSubmit = async () => {
+  const handleStudentSubmit = async (skipProfile: boolean) => {
     setServerError("");
+
+    if (!skipProfile && !gwa.trim() && !incomeBracket && !city.trim() && !program.trim() && !university.trim()) {
+      setServerError("Enter at least one academic detail to unlock Match %, or click \"Skip for now\" below.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/onboarding/role", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: "STUDENT" }),
+        body: JSON.stringify({
+          role: "STUDENT",
+          skipProfile,
+          studentProfile: skipProfile
+            ? undefined
+            : {
+                gwa: gwa.trim() || null,
+                incomeBracket: incomeBracket || null,
+                city: city.trim() || null,
+                program: program.trim() || null,
+                university: university.trim() || null,
+              },
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Unable to save your role selection.");
+        throw new Error(data.error || "Unable to save your setup.");
       }
-      window.location.href = data.redirectTo || "/dashboard";
+      window.location.href = data.redirectTo || "/";
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : "Failed to continue as Scholar.");
+      setServerError(err instanceof Error ? err.message : "Failed to complete scholar setup.");
       setSubmitting(false);
     }
   };
@@ -359,12 +384,16 @@ export function RoleOnboardingClient({
             <h1 className="text-fluid-section font-bold text-[#0F172A] tracking-tight">
               {step === "choose"
                 ? `Welcome, ${userName.split(" ")[0]}. Choose your Iskolarium world.`
-                : "Verify your scholarship organization"}
+                : step === "student-profile"
+                  ? "Set up your academic profile"
+                  : "Verify your scholarship organization"}
             </h1>
             <p className="text-sm text-[#475569] mt-1.5 max-w-2xl">
               {step === "choose"
                 ? "Select how you use Iskolarium so we can tailor your workspace, tools, and permissions."
-                : "Submit your official institutional details for admin review. Once verified, your published grants go straight to the live Scholar Feed."}
+                : step === "student-profile"
+                  ? "Add your GWA, income tier, and residency to unlock personalized Match % scores — or skip for now and browse the general catalog."
+                  : "Submit your official institutional details for admin review. Once verified, your published grants go straight to the live Scholar Feed."}
             </p>
           </div>
 
@@ -563,7 +592,7 @@ export function RoleOnboardingClient({
                     <span>
                       Selected:{" "}
                       <strong className="text-[#0A4DA2] font-bold">Scholar / Student</strong> —
-                      takes you straight to your Predictive Scholarship Feed.
+                      next step sets up your academic profile for Match % (optional, can skip).
                     </span>
                   ) : (
                     <span>
@@ -577,11 +606,13 @@ export function RoleOnboardingClient({
                 {selectedRole === "STUDENT" ? (
                   <button
                     type="button"
-                    disabled={submitting}
-                    onClick={handleStudentSubmit}
-                    className="px-6 py-3 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] disabled:opacity-60 text-white text-sm font-bold transition-colors cursor-pointer shrink-0"
+                    onClick={() => {
+                      setServerError("");
+                      setStep("student-profile");
+                    }}
+                    className="px-6 py-3 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-sm font-bold transition-colors cursor-pointer shrink-0"
                   >
-                    {submitting ? "Entering Scholar World..." : "Continue as Scholar →"}
+                    Continue to Academic Profile →
                   </button>
                 ) : (
                   <button
@@ -595,6 +626,155 @@ export function RoleOnboardingClient({
                     Continue to Verification →
                   </button>
                 )}
+              </div>
+            </section>
+          ) : step === "student-profile" ? (
+            /* Step 02: Scholar Quick Academic Profile */
+            <section aria-labelledby="student-profile-heading" className="max-w-2xl">
+              <div className="surface-card p-6 sm:p-8 space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-[#E2E8F0]">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-[#0A4DA2] flex items-center justify-center shrink-0">
+                      <StudentIcon className="w-5 h-5 text-current" />
+                    </div>
+                    <div>
+                      <h2
+                        id="student-profile-heading"
+                        className="text-lg font-bold text-[#0F172A]"
+                      >
+                        Academic Profile (Unlocks Match %)
+                      </h2>
+                      <p className="text-xs text-[#64748B]">
+                        Used only to rank eligible Philippine scholarships and calculate your match score.
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setServerError("");
+                      setStep("choose");
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#334155] text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <ChevronLeftIcon className="w-3.5 h-3.5" />
+                    Change Role
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleStudentSubmit(false);
+                  }}
+                  className="space-y-5"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="onb-gwa" className="block text-xs font-bold text-[#0F172A] mb-1">
+                        Current GWA / Average
+                      </label>
+                      <span className="block text-[11px] text-[#64748B] mb-1.5">
+                        1.00–5.00 college scale or 75–100%
+                      </span>
+                      <input
+                        id="onb-gwa"
+                        type="number"
+                        step="0.01"
+                        min="1"
+                        max="100"
+                        value={gwa}
+                        onChange={(e) => setGwa(e.target.value)}
+                        placeholder="e.g. 1.75 or 92"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0A4DA2]"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="onb-income" className="block text-xs font-bold text-[#0F172A] mb-1">
+                        Household Income Tier
+                      </label>
+                      <span className="block text-[11px] text-[#64748B] mb-1.5">
+                        Used for need-based grant eligibility
+                      </span>
+                      <select
+                        id="onb-income"
+                        value={incomeBracket}
+                        onChange={(e) => setIncomeBracket(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] focus:outline-none focus:border-[#0A4DA2]"
+                      >
+                        <option value="">Select income tier...</option>
+                        <option value="LOW">Low Income (Under ₱250k/yr)</option>
+                        <option value="MIDDLE">Middle Income (₱250k – ₱700k/yr)</option>
+                        <option value="HIGH">High / Open (Above ₱700k/yr)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="onb-city" className="block text-xs font-bold text-[#0F172A] mb-1">
+                      City / Municipality (Residency)
+                    </label>
+                    <input
+                      id="onb-city"
+                      type="text"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="e.g. Batangas City, Quezon City, Cebu City"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0A4DA2]"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="onb-program" className="block text-xs font-bold text-[#0F172A] mb-1">
+                        Degree Program / Strand
+                      </label>
+                      <input
+                        id="onb-program"
+                        type="text"
+                        value={program}
+                        onChange={(e) => setProgram(e.target.value)}
+                        placeholder="e.g. BS Computer Engineering"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0A4DA2]"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="onb-university" className="block text-xs font-bold text-[#0F172A] mb-1">
+                        School / University
+                      </label>
+                      <input
+                        id="onb-university"
+                        type="text"
+                        value={university}
+                        onChange={(e) => setUniversity(e.target.value)}
+                        placeholder="e.g. Batangas State University"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0A4DA2]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleStudentSubmit(true)}
+                      className="px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors cursor-pointer"
+                    >
+                      Skip for now, browse general feed
+                    </button>
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="px-6 py-3 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] disabled:opacity-60 text-white text-sm font-bold transition-colors cursor-pointer"
+                    >
+                      {submitting ? "Unlocking Your Feed..." : "Save & Unlock Match % →"}
+                    </button>
+                  </div>
+                </form>
               </div>
             </section>
           ) : (

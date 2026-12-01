@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { ForumIcon, CheckIcon } from "@/components/OutlineIcons";
 
 interface Comment {
@@ -9,7 +10,9 @@ interface Comment {
   content: string;
   isAnonymous: boolean;
   createdAt: string;
-  author: { id: string; name: string; role: string };
+  pinnedUntil?: string | null;
+  isPinned?: boolean;
+  author: { id: string; name: string; username?: string | null; avatarUrl?: string | null; role: string; activeBadge?: string | null };
 }
 
 interface ForumPost {
@@ -19,16 +22,19 @@ interface ForumPost {
   imageUrl: string | null;
   isAnonymous: boolean;
   isResolved: boolean;
+  pinnedUntil?: string | null;
+  isPinned?: boolean;
   upvotes: number;
   hasUpvoted?: boolean;
   commentCount: number;
   createdAt: string;
   isOwner: boolean;
-  author: { id: string; name: string; role: string };
+  author: { id: string; name: string; username?: string | null; avatarUrl?: string | null; role: string; activeBadge?: string | null };
 }
 
 export default function ForumPage() {
   const [posts, setPosts] = useState<ForumPost[]>([]);
+  const [pinCredits, setPinCredits] = useState(0);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
 
@@ -52,6 +58,9 @@ export default function ForumPage() {
       const data = await res.json();
       if (data.posts) {
         setPosts(data.posts);
+      }
+      if (typeof data.pinCredits === "number") {
+        setPinCredits(data.pinCredits);
       }
     } catch (err) {
       console.error(err);
@@ -136,12 +145,27 @@ export default function ForumPage() {
     }
   };
 
+  const handlePinPost = async (postId: string) => {
+    try {
+      const res = await fetch(`/api/forum/${postId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "pin48h" }),
+      });
+      if (res.ok) {
+        fetchPosts();
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const handleToggleResolved = async (postId: string) => {
     try {
       const res = await fetch(`/api/forum/${postId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "toggleResolve" }),
+        body: JSON.stringify({ action: "toggleResolved" }),
       });
       if (res.ok) {
         fetchPosts();
@@ -258,14 +282,51 @@ export default function ForumPage() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 bg-blue-100 border border-blue-200 text-blue-950 flex items-center justify-center text-xs font-bold">
-                    {post.isAnonymous ? "U" : post.author.name[0]}
-                  </div>
+                  {!post.isAnonymous && post.author.id !== "anonymous" ? (
+                    <Link
+                      href={`/scholars/${encodeURIComponent(post.author.username || post.author.id)}`}
+                      className="w-8 h-8 rounded-full overflow-hidden bg-blue-100 border border-blue-200 text-blue-950 flex items-center justify-center text-xs font-bold hover:ring-2 hover:ring-[#0A4DA2]/30 transition-all shrink-0"
+                      title={`View ${post.author.name}'s profile`}
+                    >
+                      {post.author.avatarUrl ? (
+                        <img
+                          src={post.author.avatarUrl}
+                          alt={post.author.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        post.author.name[0]
+                      )}
+                    </Link>
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-blue-100 border border-blue-200 text-blue-950 flex items-center justify-center text-xs font-bold shrink-0">
+                      U
+                    </div>
+                  )}
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs sm:text-sm font-bold text-slate-900">
-                        {post.author.name}
-                      </span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {!post.isAnonymous && post.author.id !== "anonymous" ? (
+                        <Link
+                          href={`/scholars/${encodeURIComponent(post.author.username || post.author.id)}`}
+                          className="text-xs sm:text-sm font-bold text-slate-900 hover:text-[#0A4DA2] hover:underline transition-colors"
+                        >
+                          {post.author.name}
+                          {post.author.username && (
+                            <span className="ml-1.5 text-[11px] font-mono font-medium text-[#0A4DA2]">
+                              @{post.author.username}
+                            </span>
+                          )}
+                        </Link>
+                      ) : (
+                        <span className="text-xs sm:text-sm font-bold text-slate-900">
+                          {post.author.name}
+                        </span>
+                      )}
+                      {post.author.activeBadge && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300">
+                          {post.author.activeBadge}
+                        </span>
+                      )}
                       {post.isAnonymous && (
                         <span className="text-[10px] bg-slate-200 text-slate-700 px-2 py-0.5 border border-slate-300 font-mono uppercase">
                           Anonymous
@@ -278,7 +339,22 @@ export default function ForumPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap justify-end">
+                  {post.isPinned && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-blue-100 border border-blue-300 text-blue-950 uppercase">
+                      Pinned (48h)
+                    </span>
+                  )}
+
+                  {post.isOwner && !post.isPinned && pinCredits > 0 && (
+                    <button
+                      onClick={() => handlePinPost(post.id)}
+                      className="min-h-[36px] px-3 py-1 text-xs font-bold text-blue-950 border border-blue-300 bg-blue-50 hover:bg-blue-100 transition-colors cursor-pointer"
+                    >
+                      Pin 48h ({pinCredits} left)
+                    </button>
+                  )}
+
                   {post.isResolved && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-amber-100 border border-amber-300 text-amber-950 uppercase">
                       <CheckIcon className="w-3.5 h-3.5 text-amber-900" />

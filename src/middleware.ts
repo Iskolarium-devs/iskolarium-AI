@@ -18,7 +18,7 @@ function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
 }
 
 // Verify JWT signature using native Web Crypto API (HMAC-SHA256)
-async function verifyJwt(token: string): Promise<{ userId: string; email: string; role: string } | null> {
+async function verifyJwt(token: string): Promise<{ userId: string; email: string; role: string; hasSelectedRole?: boolean } | null> {
   try {
     const parts = token.split(".");
     if (parts.length !== 3) return null;
@@ -58,6 +58,19 @@ export async function middleware(request: NextRequest) {
   // Helper: resolve token once
   const token = request.cookies.get(TOKEN_COOKIE_NAME)?.value;
   const payload = token ? await verifyJwt(token) : null;
+
+  // ── Lockdown: Force role selection before accessing any app page ──────────
+  if (
+    payload &&
+    payload.role !== "ADMIN" &&
+    payload.hasSelectedRole === false &&
+    !pathname.startsWith("/onboarding") &&
+    !pathname.startsWith("/api") &&
+    pathname !== "/login" &&
+    pathname !== "/register"
+  ) {
+    return NextResponse.redirect(new URL("/onboarding/role", request.url));
+  }
 
   // ── Redirect PROVIDER away from STUDENT routes (/, /dashboard, /trackers) ───
   if (payload?.role === "PROVIDER") {
@@ -173,7 +186,15 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/",
     "/dashboard/:path*",
+    "/trackers/:path*",
+    "/groups/:path*",
+    "/messages/:path*",
+    "/profile/:path*",
+    "/scholars/:path*",
+    "/rewards/:path*",
+    "/pulse/:path*",
     "/provider/:path*",
     "/onboarding/:path*",
     "/forum/:path*",

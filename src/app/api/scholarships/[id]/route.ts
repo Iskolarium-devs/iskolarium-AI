@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 
-// GET /api/scholarships/[id]
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -34,7 +33,6 @@ export async function GET(
   }
 }
 
-// PUT /api/scholarships/[id] - Update scholarship (Admin only)
 export async function PUT(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -63,52 +61,95 @@ export async function PUT(
       return NextResponse.json({ error: "Scholarship not found" }, { status: 404 });
     }
 
-    const updated = await prisma.scholarship.update({
-      where: { id },
-      data: {
-        ...(title !== undefined && { title }),
-        ...(provider !== undefined && { provider }),
-        ...(description !== undefined && { description }),
-        ...(awardAmount !== undefined && { awardAmount }),
-        ...(deadlineDate !== undefined && {
-          deadlineDate: deadlineDate ? new Date(deadlineDate) : null,
-        }),
-        ...(applicationLink !== undefined && { applicationLink }),
-        ...(status !== undefined && { status }),
-        ...(criteria && {
-          criteria: {
-            upsert: {
-              create: {
-                minGwa: criteria.minGwa ? parseFloat(criteria.minGwa) : null,
-                targetUniversity: criteria.targetUniversity || null,
-                targetProgram: criteria.targetProgram || null,
-                targetCity: criteria.targetCity || null,
-                maxIncomeBracket: criteria.maxIncomeBracket || null,
-              },
-              update: {
-                minGwa: criteria.minGwa ? parseFloat(criteria.minGwa) : null,
-                targetUniversity: criteria.targetUniversity || null,
-                targetProgram: criteria.targetProgram || null,
-                targetCity: criteria.targetCity || null,
-                maxIncomeBracket: criteria.maxIncomeBracket || null,
+    const isFirstApproval =
+      existing.status !== "PUBLISHED" &&
+      status === "PUBLISHED" &&
+      existing.submissionSource === "STUDENT_TIP";
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const schol = await tx.scholarship.update({
+        where: { id },
+        data: {
+          ...(title !== undefined && { title }),
+          ...(provider !== undefined && { provider }),
+          ...(description !== undefined && { description }),
+          ...(awardAmount !== undefined && { awardAmount }),
+          ...(deadlineDate !== undefined && {
+            deadlineDate: deadlineDate ? new Date(deadlineDate) : null,
+          }),
+          ...(applicationLink !== undefined && {
+            applicationLink:
+              typeof applicationLink === "string" &&
+              /^(none|null|n\/a)$/i.test(applicationLink.trim())
+                ? ""
+                : applicationLink.trim(),
+          }),
+          ...(status !== undefined && { status }),
+          ...(criteria && {
+            criteria: {
+              upsert: {
+                create: {
+                  minGwa: criteria.minGwa ? parseFloat(criteria.minGwa) : null,
+                  targetUniversity: criteria.targetUniversity || null,
+                  targetProgram: criteria.targetProgram || null,
+                  targetCity: criteria.targetCity || null,
+                  maxIncomeBracket: criteria.maxIncomeBracket || null,
+                },
+                update: {
+                  minGwa: criteria.minGwa ? parseFloat(criteria.minGwa) : null,
+                  targetUniversity: criteria.targetUniversity || null,
+                  targetProgram: criteria.targetProgram || null,
+                  targetCity: criteria.targetCity || null,
+                  maxIncomeBracket: criteria.maxIncomeBracket || null,
+                },
               },
             },
+          }),
+        },
+        include: { criteria: true },
+      });
+
+      if (isFirstApproval) {
+        await tx.userAccount.update({
+          where: { id: existing.authorId },
+          data: { scoutPoints: { increment: 50 } },
+        });
+        await tx.pointTransaction.upsert({
+          where: {
+            userId_refId: { userId: existing.authorId, refId: existing.id },
           },
-        }),
-      },
-      include: {
-        criteria: true,
-      },
+          create: {
+            userId: existing.authorId,
+            amount: 50,
+            reason: `Approved scholarship tip: ${schol.title}`,
+            refId: existing.id,
+          },
+          update: {},
+        });
+        await tx.notification.create({
+          data: {
+            userId: existing.authorId,
+            type: "POINTS_AWARDED",
+            title: "+50 Iskolar Scout Points Earned!",
+            message: `Your scholarship tip "${schol.title}" was verified and published. Redeem your points in the Rewards Store!`,
+            linkUrl: "/rewards",
+          },
+        });
+      }
+
+      return schol;
     });
 
-    return NextResponse.json({ scholarship: updated });
+    return NextResponse.json({
+      scholarship: updated,
+      scoutPointsAwarded: isFirstApproval ? 50 : 0,
+    });
   } catch (error) {
     console.error("Update scholarship error:", error);
     return NextResponse.json({ error: "Failed to update scholarship" }, { status: 500 });
   }
 }
 
-// DELETE /api/scholarships/[id] - Delete scholarship (Admin only)
 export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -120,9 +161,7 @@ export async function DELETE(
     }
 
     const { id } = await params;
-    await prisma.scholarship.delete({
-      where: { id },
-    });
+    await prisma.scholarship.delete({ where: { id } });
 
     return NextResponse.json({ success: true, message: "Scholarship deleted" });
   } catch (error) {

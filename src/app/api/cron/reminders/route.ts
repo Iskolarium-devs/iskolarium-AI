@@ -1,3 +1,4 @@
+import { sendTransactionalEmail } from "@/lib/email";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -39,6 +40,21 @@ export async function GET(req: Request) {
           isSent: true,
           sentAt: new Date(),
         },
+      });
+      await prisma.notification.create({
+        data: {
+          userId: reminder.user.id,
+          type: "DEADLINE_REMINDER",
+          title: `Deadline Reminder: ${reminder.scholarship.title}`,
+          message: reminder.message,
+          linkUrl: "/trackers",
+        },
+      });
+      await sendTransactionalEmail({
+        to: reminder.user.email,
+        subject: `Iskolarium Deadline Reminder: ${reminder.scholarship.title}`,
+        text: `Hi ${reminder.user.name},\n\n${reminder.message}`,
+        html: `<p>Hi <strong>${reminder.user.name}</strong>,</p><p>${reminder.message}</p>`,
       });
 
       processed.push({

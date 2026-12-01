@@ -17,7 +17,7 @@ export async function GET(req: Request) {
       const sent = await prisma.privateMessage.findMany({
         where: { senderId: user.id },
         include: {
-          receiver: { select: { id: true, name: true, email: true } },
+          receiver: { select: { id: true, name: true, email: true, username: true, role: true } },
         },
         orderBy: { createdAt: "desc" },
       });
@@ -29,7 +29,7 @@ export async function GET(req: Request) {
     const inbox = await prisma.privateMessage.findMany({
       where: { receiverId: user.id },
       include: {
-        sender: { select: { id: true, name: true, email: true } },
+        sender: { select: { id: true, name: true, email: true, username: true, role: true } },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -61,9 +61,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { receiverEmail, receiverId, subject, content, isAnonymous } = await req.json();
+    const { receiverUsername, receiverEmail, receiverId, subject, content, isAnonymous } = await req.json();
 
-    if ((!receiverEmail && !receiverId) || !subject || !content) {
+    if ((!receiverUsername && !receiverEmail && !receiverId) || !subject || !content) {
       return NextResponse.json(
         { error: "Recipient, subject, and content are required" },
         { status: 400 }
@@ -74,10 +74,18 @@ export async function POST(req: Request) {
     let targetUser = null;
     if (receiverId) {
       targetUser = await prisma.userAccount.findUnique({ where: { id: receiverId } });
-    } else if (receiverEmail) {
+    } else if (receiverUsername) {
+      const clean = String(receiverUsername).trim().replace(/^@/, "").toLowerCase();
       targetUser = await prisma.userAccount.findUnique({
-        where: { email: receiverEmail.toLowerCase().trim() },
+        where: { username: clean },
       });
+    } else if (receiverEmail) {
+      const raw = String(receiverEmail).trim().toLowerCase();
+      targetUser = raw.includes("@") && !raw.startsWith("@")
+        ? await prisma.userAccount.findUnique({ where: { email: raw } })
+        : await prisma.userAccount.findUnique({
+            where: { username: raw.replace(/^@/, "") },
+          });
     }
 
     if (!targetUser) {

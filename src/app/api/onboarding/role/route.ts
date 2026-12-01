@@ -129,14 +129,39 @@ export async function POST(req: Request) {
       },
     });
 
-    // Re-sign JWT cookie so middleware immediately sees the updated role
+    // Optional Step 2 Academic Profile save for Scholars (unless skipped)
+    if (selectedRole === "STUDENT" && !body?.skipProfile && body?.studentProfile) {
+      const sp = body.studentProfile;
+      const parsedGwa =
+        sp.gwa !== "" && sp.gwa != null && !Number.isNaN(Number(sp.gwa))
+          ? parseFloat(String(sp.gwa))
+          : null;
+      const university = typeof sp.university === "string" && sp.university.trim() ? sp.university.trim() : null;
+      const program = typeof sp.program === "string" && sp.program.trim() ? sp.program.trim() : null;
+      const city = typeof sp.city === "string" && sp.city.trim() ? sp.city.trim() : null;
+      const incomeBracket =
+        typeof sp.incomeBracket === "string" && ["LOW", "MIDDLE", "HIGH"].includes(sp.incomeBracket.toUpperCase())
+          ? sp.incomeBracket.toUpperCase()
+          : null;
+
+      if (parsedGwa !== null || university || program || city || incomeBracket) {
+        await prisma.studentProfile.upsert({
+          where: { userId: currentUser.id },
+          create: { userId: currentUser.id, gwa: parsedGwa, university, program, city, incomeBracket },
+          update: { gwa: parsedGwa, university, program, city, incomeBracket },
+        });
+      }
+    }
+
+    // Re-sign JWT cookie so middleware immediately sees the updated role & onboarding completion
     const token = signToken({
       userId: updatedUser.id,
       email: updatedUser.email,
       role: updatedUser.role,
+      hasSelectedRole: true,
     });
 
-    const redirectTo = updatedUser.role === "PROVIDER" ? "/provider" : "/dashboard";
+    const redirectTo = updatedUser.role === "PROVIDER" ? "/provider" : "/";
     const response = NextResponse.json({
       user: updatedUser,
       redirectTo,

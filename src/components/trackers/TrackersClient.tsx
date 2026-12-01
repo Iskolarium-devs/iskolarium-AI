@@ -138,6 +138,61 @@ function isValidHttpsUrl(raw: string): boolean {
   }
 }
 
+function formatDeadlineInfo(deadlineDate: string | null) {
+  if (!deadlineDate) {
+    return {
+      label: "No deadline listed",
+      badgeClass: "bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B]",
+    };
+  }
+  const date = new Date(deadlineDate);
+  if (Number.isNaN(date.getTime())) {
+    return {
+      label: "No deadline listed",
+      badgeClass: "bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B]",
+    };
+  }
+  const formatted = date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  const now = new Date();
+  const diffDays = Math.ceil(
+    (new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() -
+      new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) /
+      (1000 * 60 * 60 * 24)
+  );
+  if (diffDays < 0) {
+    return {
+      label: `Closed · ${formatted}`,
+      badgeClass: "bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]",
+    };
+  }
+  if (diffDays === 0) {
+    return {
+      label: `Due Today · ${formatted}`,
+      badgeClass: "bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]",
+    };
+  }
+  if (diffDays <= 7) {
+    return {
+      label: `Deadline: ${formatted} (${diffDays}d left)`,
+      badgeClass: "bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]",
+    };
+  }
+  if (diffDays <= 21) {
+    return {
+      label: `Deadline: ${formatted} (${diffDays}d left)`,
+      badgeClass: "bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]",
+    };
+  }
+  return {
+    label: `Deadline: ${formatted} (${diffDays}d left)`,
+    badgeClass: "bg-[#EFF6FF] border-[#BFDBFE] text-[#0A4DA2]",
+  };
+}
+
 export function TrackersClient() {
   const [trackers, setTrackers] = useState<Tracker[]>([]);
   const [loading, setLoading] = useState(true);
@@ -433,11 +488,23 @@ export function TrackersClient() {
                     <h2 className="text-lg sm:text-xl font-bold text-[#0F172A]">
                       {t.scholarship.title}
                     </h2>
-                    {t.scholarship.awardAmount && (
-                      <span className="text-xs font-semibold text-[#475569] inline-block">
-                        Award Coverage: {t.scholarship.awardAmount}
-                      </span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      {t.scholarship.awardAmount && (
+                        <span className="text-xs font-semibold text-[#475569] inline-block">
+                          Award Coverage: {t.scholarship.awardAmount}
+                        </span>
+                      )}
+                      {(() => {
+                        const dl = formatDeadlineInfo(t.scholarship.deadlineDate);
+                        return (
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border tabular-nums-strict ${dl.badgeClass}`}
+                          >
+                            <span>{dl.label}</span>
+                          </span>
+                        );
+                      })()}
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5 shrink-0">

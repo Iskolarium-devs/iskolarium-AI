@@ -10,8 +10,11 @@ datasource db {
 model UserAccount {
   id                  String               @id @default(uuid())
   email               String               @unique
+  username            String?              @unique
   passwordHash        String
   name                String
+  avatarUrl           String?
+  bio                 String?
   role                String               @default("STUDENT") // "STUDENT" | "ADMIN" | "PROVIDER"
   status              String               @default("ACTIVE")  // "ACTIVE" | "INACTIVE" | "BANNED"
   createdAt           DateTime             @default(now())
@@ -27,6 +30,13 @@ model UserAccount {
   providerTier         String   @default("FREE")   // "FREE" | "ANNUAL" | "CAMPAIGN_CREDITS" | "ANNUAL_PARTNER"
   annualExpiresAt      DateTime?
   campaignCredits      Int      @default(0)
+  scoutPoints       Int                @default(0)
+  activeBadge       String?
+  hasEarlyAlerts    Boolean            @default(false)
+  pinCredits        Int                @default(0)
+  notifications     Notification[]
+  pointTransactions PointTransaction[]
+  rewardRedemptions RewardRedemption[]
 
   studentProfile      StudentProfile?
   providerProfile     ProviderProfile?
@@ -44,6 +54,8 @@ model UserAccount {
   sentGroupMessages   GroupMessage[]
   providerScholarships Scholarship[]      @relation("ProviderScholarships")
   upvotes            PostUpvote[]
+  savedContacts      UserContact[]        @relation("SavedContactsOwner")
+  savedByContacts    UserContact[]        @relation("SavedContactsTarget")
 }
 
 model StudentProfile {
@@ -74,6 +86,8 @@ model Scholarship {
 
   // Provider-specific fields from dev.db
   sourceUrl           String?
+  contentHash String? @unique
+  submissionSource String @default("PROVIDER")
   aiConfidenceScore   Int?
   viewsCount          Int      @default(0)
   isArchived          Boolean  @default(false)
@@ -171,6 +185,7 @@ model ForumPost {
   imageUrl    String?
   isAnonymous Boolean     @default(false)
   isResolved  Boolean     @default(false)
+  pinnedUntil DateTime?
   upvotes     Int         @default(0)
   comments    Comment[]
   upvotesRel  PostUpvote[]
@@ -293,4 +308,54 @@ model Application {
   @@index([scholarshipId, passedHardGates, matchScoreSnapshot(sort: Desc)])
   @@index([scholarshipId, status])
   @@index([studentId])
+}
+
+model Notification {
+  id        String      @id @default(uuid())
+  userId    String
+  user      UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String      // "POINTS_AWARDED" | "DEADLINE_REMINDER" | "APPLICATION_UPDATE" | "SYSTEM"
+  title     String
+  message   String
+  linkUrl   String?
+  isRead    Boolean     @default(false)
+  createdAt DateTime    @default(now())
+
+  @@index([userId, isRead, createdAt])
+}
+
+model PointTransaction {
+  id        String      @id @default(uuid())
+  userId    String
+  user      UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount    Int
+  reason    String
+  refId     String?
+  createdAt DateTime    @default(now())
+
+  @@unique([userId, refId])
+  @@index([userId, createdAt])
+}
+
+model RewardRedemption {
+  id         String      @id @default(uuid())
+  userId     String
+  user       UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rewardKey  String
+  rewardName String
+  pointsCost Int
+  createdAt  DateTime    @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model UserContact {
+  id        String      @id @default(uuid())
+  ownerId   String
+  contactId String
+  createdAt DateTime    @default(now())
+  owner     UserAccount @relation("SavedContactsOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  contact   UserAccount @relation("SavedContactsTarget", fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerId, contactId])
 }

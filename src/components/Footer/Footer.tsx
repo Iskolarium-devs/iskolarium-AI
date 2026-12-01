@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import Image from "next/image";
 import { useAuth } from "@/hooks/useAuth";
 
 type UserRole = "STUDENT" | "PROVIDER" | "ADMIN" | null;
 
 export function Footer({ userRole: propRole }: { userRole?: UserRole }) {
+  const pathname = usePathname();
   const { user, userRole: authRole } = useAuth();
   const role = propRole !== undefined ? propRole : authRole;
   const isLoggedIn = Boolean(user || role);
@@ -46,6 +48,8 @@ export function Footer({ userRole: propRole }: { userRole?: UserRole }) {
     } catch {}
     window.location.href = "/";
   };
+
+  if (pathname?.startsWith("/onboarding")) return null;
 
   return (
     <footer className="relative z-10 w-full bg-white text-[#475569] border-t border-[#E2E8F0]" role="contentinfo">

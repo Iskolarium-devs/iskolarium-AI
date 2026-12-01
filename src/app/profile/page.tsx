@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { ScholarProfileHub } from "@/components/profile/ScholarProfileHub";
 import {
   StudentProfileClient,
   ProviderProfileClient,
@@ -18,5 +19,5 @@ export default async function ProfilePage() {
     return <AdminProfileClient user={user} />;
   }
 
-  return <StudentProfileClient user={user} />;
+  return <ScholarProfileHub user={user} />;
 }

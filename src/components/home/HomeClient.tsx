@@ -1,5 +1,7 @@
 "use client";
 
+import { CommunityPulseWidget } from "./CommunityPulseWidget";
+
 import { useEffect, useState, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,6 +26,7 @@ import {
   type StudentProfileSummary,
 } from "@/components/ScholarshipCard";
 import { DirectApplyModal } from "@/components/student/DirectApplyModal";
+import { SubmitScholarshipModal } from "@/components/student/SubmitScholarshipModal";
 import { PipelineShowcase } from "@/components/PipelineShowcase";
 
 interface User {
@@ -68,6 +71,10 @@ export function HomeClient() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIncomeFilter, setSelectedIncomeFilter] = useState<string>("ALL");
   const [smartFilter, setSmartFilter] = useState<SmartFilter>("ALL");
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [highMatchOnly, setHighMatchOnly] = useState(false);
+  const [closingSoonOnly, setClosingSoonOnly] = useState(false);
+  const [directApplyOnly, setDirectApplyOnly] = useState(false);
   const [savingTrackerId, setSavingTrackerId] = useState<string | null>(null);
   const [savedSuccessId, setSavedSuccessId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -88,6 +95,7 @@ export function HomeClient() {
 
   // Direct In-App Application modal state
   const [directApplyItem, setDirectApplyItem] = useState<ScholarshipItem | null>(null);
+  const [submitModalOpen, setSubmitModalOpen] = useState(false);
 
   const heroRef = useRef<HTMLDivElement | null>(null);
 
@@ -293,6 +301,8 @@ export function HomeClient() {
     setTrackerCount((c) => c + 1);
   };
 
+  const [sortBy, setSortBy] = useState<"NONE" | "RECOMMENDED" | "CLOSING_SOON" | "HIGHEST_MATCH" | "DIRECT_APPLY">("NONE");
+
   const matchedCount = useMemo(() => {
     if (!currentUser || !hasProfile) return 0;
     return scholarships.filter((s) => (s.matchScore ?? 0) > 0).length;
@@ -318,6 +328,19 @@ export function HomeClient() {
         if (s.criteria?.maxIncomeBracket && s.criteria.maxIncomeBracket !== selectedIncomeFilter) {
           return false;
         }
+      }
+
+      if (highMatchOnly && currentUser && hasProfile && (s.matchScore ?? 0) < 90) {
+        return false;
+      }
+
+      if (closingSoonOnly) {
+        const days = getDaysUntil(s.deadlineDate);
+        if (days === null || days < 0 || days > 21) return false;
+      }
+
+      if (directApplyOnly && s.applicationMode !== "DIRECT_IN_APP") {
+        return false;
       }
 
       if (smartFilter === "HIGH_MATCH" && hasProfile) {
@@ -362,14 +385,49 @@ export function HomeClient() {
       return true;
     });
 
-    if (smartFilter === "CLOSING_SOON") {
+    if (sortBy === "NONE" && smartFilter !== "CLOSING_SOON") {
+      return filtered;
+    }
+
+    if (smartFilter === "CLOSING_SOON" || sortBy === "CLOSING_SOON") {
       return [...filtered].sort(
         (a, b) => (getDaysUntil(a.deadlineDate) ?? 999) - (getDaysUntil(b.deadlineDate) ?? 999)
       );
     }
 
+    if (sortBy === "DIRECT_APPLY") {
+      return [...filtered].sort((a, b) => {
+        const aDirect = a.applicationMode === "DIRECT_IN_APP" ? 1 : 0;
+        const bDirect = b.applicationMode === "DIRECT_IN_APP" ? 1 : 0;
+        if (bDirect !== aDirect) return bDirect - aDirect;
+        return (b.matchScore ?? 0) - (a.matchScore ?? 0);
+      });
+    }
+
     if (currentUser && hasProfile) {
-      return [...filtered].sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
+      if (sortBy === "HIGHEST_MATCH") {
+        return [...filtered].sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
+      }
+
+      // RECOMMENDED: Urgency-weighted match score
+      const getPriority = (item: ScholarshipItem) => {
+        const base = item.matchScore ?? 0;
+        if (base === 0) return 0;
+        const days = getDaysUntil(item.deadlineDate);
+        const urgencyBoost =
+          days !== null && days >= 0
+            ? days <= 7
+              ? 8
+              : days <= 14
+                ? 4
+                : days <= 30
+                  ? 2
+                  : 0
+            : 0;
+        return base + urgencyBoost;
+      };
+
+      return [...filtered].sort((a, b) => getPriority(b) - getPriority(a));
     }
 
     return filtered;
@@ -381,22 +439,41 @@ export function HomeClient() {
     searchQuery,
     selectedIncomeFilter,
     smartFilter,
+    highMatchOnly,
+    closingSoonOnly,
+    directApplyOnly,
+    sortBy,
   ]);
 
   const smartFilterPills: { id: SmartFilter; label: string; requiresProfile?: boolean }[] = [
-    { id: "ALL", label: "All Matches" },
-    { id: "HIGH_MATCH", label: "90%+ Match", requiresProfile: true },
-    { id: "CLOSING_SOON", label: "Closing Soon" },
+    { id: "ALL", label: hasProfile ? "All Matches" : "All Grants" },
     { id: "LGU", label: "Local / LGU" },
     { id: "CHED_DOST", label: "CHED & DOST" },
   ];
 
+  const activeAdvancedCount =
+    (selectedIncomeFilter !== "ALL" ? 1 : 0) +
+    (filterMatchedOnly ? 1 : 0) +
+    (highMatchOnly ? 1 : 0) +
+    (closingSoonOnly ? 1 : 0) +
+    (directApplyOnly ? 1 : 0) +
+    (!filterExpired ? 1 : 0);
+
+  const resetAdvancedFilters = () => {
+    setSelectedIncomeFilter("ALL");
+    setFilterMatchedOnly(false);
+    setHighMatchOnly(false);
+    setClosingSoonOnly(false);
+    setDirectApplyOnly(false);
+    setFilterExpired(true);
+  };
+
   // Shared Search & Smart Filter Toolbar (Non-clipped modern toolbar)
   const renderFilterControls = () => (
-    <div className="bg-white border border-slate-200 rounded-2xl p-4 mb-6 shadow-sm relative z-10 space-y-3.5">
+    <div className="bg-white border border-slate-200 rounded-2xl p-4 mb-6 shadow-sm relative z-10 space-y-3.5 gold-hover-surface">
       <search>
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="relative flex-1">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
+          <div className="relative flex-1 min-w-0">
             <SearchIcon className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -404,73 +481,283 @@ export function HomeClient() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search grant, major, school, or city..."
-              className="w-full min-h-[42px] pl-10 pr-3.5 text-xs sm:text-sm rounded-full bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] placeholder-[#64748B] focus:outline-none focus:border-[#0A4DA2] focus:bg-white"
+              className="w-full h-10 pl-10 pr-3.5 text-xs sm:text-sm rounded-full bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] placeholder-[#64748B] focus:outline-none focus:border-[#0A4DA2] focus:bg-white"
             />
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap shrink-0">
             <select
-              aria-label="Filter by household income tier"
-              value={selectedIncomeFilter}
-              onChange={(e) => setSelectedIncomeFilter(e.target.value)}
-              className="min-h-[42px] px-3.5 py-2 text-xs font-semibold rounded-full bg-white border border-[#CBD5E1] text-[#0F172A] focus:outline-none focus:border-[#0A4DA2] cursor-pointer"
+              aria-label="Sort scholarships"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+              className="h-10 px-3.5 text-xs font-semibold rounded-full bg-white border border-[#CBD5E1] text-[#0F172A] focus:outline-none focus:border-[#0A4DA2] cursor-pointer"
             >
-              <option value="ALL">All Income Tiers</option>
-              <option value="LOW">Low Income</option>
-              <option value="MIDDLE">Middle Income</option>
-              <option value="HIGH">High / Open</option>
+              <option value="NONE">Sort: None (Default)</option>
+              <option value="RECOMMENDED">
+                {currentUser && hasProfile ? "Sort: Best Fit" : "Sort: Featured"}
+              </option>
+              <option value="CLOSING_SOON">Sort: Soonest Deadline</option>
+              <option value="DIRECT_APPLY">Sort: Direct Apply First</option>
             </select>
 
             <button
               type="button"
-              onClick={() => setFilterExpired(!filterExpired)}
-              className={`min-h-[42px] px-3.5 py-2 text-xs font-semibold rounded-full border transition-colors whitespace-nowrap cursor-pointer ${
-                filterExpired
+              aria-expanded={showAdvancedFilters}
+              onClick={() => setShowAdvancedFilters((prev) => !prev)}
+              className={`h-10 px-3.5 text-xs font-semibold rounded-full border transition-colors whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+                showAdvancedFilters || activeAdvancedCount > 0
                   ? "bg-[#0F172A] text-white border-[#0F172A]"
-                  : "bg-white text-[#475569] border-[#CBD5E1] hover:border-[#94A3B8]"
+                  : "bg-white text-[#334155] border-[#CBD5E1] hover:border-[#94A3B8]"
               }`}
             >
-              {filterExpired ? "Active Only" : "Include Expired"}
+              <span>Filters</span>
+              {activeAdvancedCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-white text-[#0F172A] text-[10px] font-extrabold tabular-nums-strict">
+                  {activeAdvancedCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
       </search>
 
-      {/* Horizontal Status & Quick Filters Toolbar Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto py-0.5 no-scrollbar">
-        {smartFilterPills.map((pill) => {
-          if (pill.requiresProfile && !(currentUser && hasProfile)) return null;
-          const isActive = smartFilter === pill.id;
-          return (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => setSmartFilter(pill.id)}
-              className={`px-3.5 py-1.5 text-xs font-semibold rounded-full border whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-                isActive
-                  ? "bg-[#0A4DA2] text-white border-[#0A4DA2]"
-                  : "bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:border-[#CBD5E1] hover:text-[#0F172A]"
-              }`}
-            >
-              {pill.label}
-            </button>
-          );
-        })}
+      {/* Clean Category Pills + Active Filter Chips */}
+      <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {smartFilterPills.map((pill) => {
+            if (pill.requiresProfile && !(currentUser && hasProfile)) return null;
+            const isActive = smartFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setSmartFilter(pill.id)}
+                className={`px-3.5 py-1.5 text-xs font-semibold rounded-full border whitespace-nowrap transition-colors cursor-pointer ${
+                  isActive
+                    ? "bg-[#0A4DA2] text-white border-[#0A4DA2]"
+                    : "bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:border-[#CBD5E1] hover:text-[#0F172A]"
+                }`}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
 
-        {currentUser && hasProfile && (
+          {highMatchOnly && (
+            <button
+              type="button"
+              onClick={() => setHighMatchOnly(false)}
+              className="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC] cursor-pointer"
+            >
+              90%+ Match ×
+            </button>
+          )}
+          {filterMatchedOnly && !highMatchOnly && (
+            <button
+              type="button"
+              onClick={() => setFilterMatchedOnly(false)}
+              className="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC] cursor-pointer"
+            >
+              Eligible Only ×
+            </button>
+          )}
+          {closingSoonOnly && (
+            <button
+              type="button"
+              onClick={() => setClosingSoonOnly(false)}
+              className="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] cursor-pointer"
+            >
+              Closing ≤21d ×
+            </button>
+          )}
+          {directApplyOnly && (
+            <button
+              type="button"
+              onClick={() => setDirectApplyOnly(false)}
+              className="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-[#EFF6FF] text-[#0A4DA2] border border-[#BFDBFE] cursor-pointer"
+            >
+              Direct Apply ×
+            </button>
+          )}
+          {selectedIncomeFilter !== "ALL" && (
+            <button
+              type="button"
+              onClick={() => setSelectedIncomeFilter("ALL")}
+              className="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-[#F1F5F9] text-[#334155] border border-[#CBD5E1] cursor-pointer"
+            >
+              Income: {selectedIncomeFilter} ×
+            </button>
+          )}
+        </div>
+
+        {activeAdvancedCount > 0 && (
           <button
             type="button"
-            onClick={() => setFilterMatchedOnly(!filterMatchedOnly)}
-            className={`px-3.5 py-1.5 text-xs font-semibold rounded-full border whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-              filterMatchedOnly
-                ? "bg-[#DCFCE7] text-[#15803D] border-[#86EFAC]"
-                : "bg-white text-[#475569] border-[#E2E8F0] hover:border-[#CBD5E1]"
-            }`}
+            onClick={resetAdvancedFilters}
+            className="text-[11px] font-semibold text-[#64748B] hover:text-[#0A4DA2] transition-colors cursor-pointer"
           >
-            {filterMatchedOnly ? "Eligible Only ✓" : "Hide Ineligible"}
+            Clear filters
           </button>
         )}
       </div>
+
+      <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748B] pt-0.5">
+        <span>
+          Showing <strong className="text-[#0F172A] tabular-nums-strict">{displayedList.length}</strong>{" "}
+          {displayedList.length === 1 ? "scholarship" : "scholarships"}
+        </span>
+        <span>
+          Order:{" "}
+          <strong className="text-[#0F172A]">
+            {sortBy === "NONE"
+              ? "Default (No Sort)"
+              : sortBy === "RECOMMENDED"
+                ? currentUser && hasProfile
+                  ? "Best Fit"
+                  : "Featured"
+                : sortBy === "CLOSING_SOON"
+                  ? "Soonest Deadline"
+                  : "Direct Apply First"}
+          </strong>
+        </span>
+      </div>
+
+      {/* Collapsible Advanced Filters Drawer */}
+      {showAdvancedFilters && (
+        <div className="pt-3.5 mt-1 border-t border-[#E2E8F0] space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {currentUser && hasProfile && (
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                  Match Threshold
+                </span>
+                <div className="inline-flex p-0.5 rounded-full bg-[#F1F5F9] border border-[#E2E8F0]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterMatchedOnly(false);
+                      setHighMatchOnly(false);
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                      !filterMatchedOnly && !highMatchOnly
+                        ? "bg-white text-[#0F172A] shadow-xs"
+                        : "text-[#64748B] hover:text-[#0F172A]"
+                    }`}
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterMatchedOnly(true);
+                      setHighMatchOnly(false);
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                      filterMatchedOnly && !highMatchOnly
+                        ? "bg-white text-[#15803D] shadow-xs"
+                        : "text-[#64748B] hover:text-[#0F172A]"
+                    }`}
+                  >
+                    Eligible
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterMatchedOnly(true);
+                      setHighMatchOnly(true);
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                      highMatchOnly
+                        ? "bg-white text-[#0A4DA2] shadow-xs"
+                        : "text-[#64748B] hover:text-[#0F172A]"
+                    }`}
+                  >
+                    90%+
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="adv-income-filter"
+                className="block text-[11px] font-bold uppercase tracking-wider text-[#64748B]"
+              >
+                Income Tier
+              </label>
+              <select
+                id="adv-income-filter"
+                value={selectedIncomeFilter}
+                onChange={(e) => setSelectedIncomeFilter(e.target.value)}
+                className="w-full h-9 px-3 text-xs font-semibold rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] focus:outline-none focus:border-[#0A4DA2] cursor-pointer"
+              >
+                <option value="ALL">All Income Tiers</option>
+                <option value="LOW">Low Income</option>
+                <option value="MIDDLE">Middle Income</option>
+                <option value="HIGH">High / Open</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                Options
+              </span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setClosingSoonOnly((v) => !v)}
+                  className={`px-2.5 py-1.5 text-[11px] font-semibold rounded-full border transition-colors cursor-pointer ${
+                    closingSoonOnly
+                      ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                      : "bg-white text-[#475569] border-[#CBD5E1] hover:border-[#94A3B8]"
+                  }`}
+                >
+                  Closing ≤21d
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDirectApplyOnly((v) => !v)}
+                  className={`px-2.5 py-1.5 text-[11px] font-semibold rounded-full border transition-colors cursor-pointer ${
+                    directApplyOnly
+                      ? "bg-[#EFF6FF] text-[#0A4DA2] border-[#BFDBFE]"
+                      : "bg-white text-[#475569] border-[#CBD5E1] hover:border-[#94A3B8]"
+                  }`}
+                >
+                  Direct Apply
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterExpired((v) => !v)}
+                  className={`px-2.5 py-1.5 text-[11px] font-semibold rounded-full border transition-colors cursor-pointer ${
+                    !filterExpired
+                      ? "bg-[#0F172A] text-white border-[#0F172A]"
+                      : "bg-white text-[#475569] border-[#CBD5E1] hover:border-[#94A3B8]"
+                  }`}
+                >
+                  {filterExpired ? "Active Only" : "Including Expired"}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-1">
+            <button
+              type="button"
+              onClick={resetAdvancedFilters}
+              className="text-xs font-semibold text-[#64748B] hover:text-[#0F172A] transition-colors cursor-pointer"
+            >
+              Reset all filters
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedFilters(false)}
+              className="px-4 py-1.5 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-xs font-bold transition-colors cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 
@@ -619,12 +906,12 @@ export function HomeClient() {
           <div className="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
               <span className="text-xs font-bold uppercase tracking-widest text-[#0A4DA2]">
-                RECOMMENDED FOR YOU
+                {hasProfile ? "RECOMMENDED FOR YOU" : "GENERAL CATALOG · PERSONALIZATION PAUSED"}
               </span>
               <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] mt-0.5">
                 {hasProfile
                   ? `${matchedCount} Matched Scholarships`
-                  : "Predictive Scholarship Feed"}
+                  : "Explore Scholarships"}
               </h1>
             </div>
 
@@ -637,7 +924,7 @@ export function HomeClient() {
                   className="px-4 py-1.5 rounded-full bg-[#0A4DA2] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-xs"
                 >
                   <BackpackIcon className="w-3.5 h-3.5 text-current" />
-                  <span>Predictive Feed</span>
+                  <span>{hasProfile ? "Predictive Feed" : "General Feed"}</span>
                   <span className="ml-0.5 px-2 py-0.2 rounded-full bg-white text-[#0A4DA2] text-[10px] font-extrabold tabular-nums-strict">
                     {displayedList.length}
                   </span>
@@ -655,15 +942,16 @@ export function HomeClient() {
                 </Link>
               </div>
 
-              {!hasProfile && (
-                <Link
-                  href="/profile"
-                  className="px-4 py-2 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] hover:bg-[#FDE68A] text-xs font-bold inline-flex items-center gap-1.5 transition-colors self-start sm:self-auto"
-                >
-                  <span>Complete Academic Profile for Match %</span>
-                  <ArrowUpRightIcon className="w-3.5 h-3.5 text-current" />
-                </Link>
-              )}
+              <button
+                type="button"
+                onClick={() => setSubmitModalOpen(true)}
+                className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+              >
+                <span>+ Submit a Tip</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-extrabold tabular-nums-strict">
+                  +50 Pts
+                </span>
+              </button>
             </div>
           </div>
 
@@ -671,6 +959,25 @@ export function HomeClient() {
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6 items-start">
             {/* 1. LEFT / MAIN STREAM (1fr) */}
             <div className="min-w-0">
+              {currentUser && !hasProfile && (
+                <div className="mb-4 rounded-2xl bg-gradient-to-r from-[#EFF6FF] via-[#FFFBEB] to-[#FEF3C7] border border-[#FDE68A] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-[#92400E]">
+                      Personalization is paused — viewing all scholarships unranked
+                    </p>
+                    <p className="text-[11px] text-[#78350F]">
+                      Add your GWA, income tier, and city to unlock Match % scores, eligibility checks, and 90%+ filters.
+                    </p>
+                  </div>
+                  <Link
+                    href="/profile"
+                    className="px-4 py-2 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors self-start sm:self-auto shrink-0"
+                  >
+                    <span>Unlock Match %</span>
+                    <ArrowUpRightIcon className="w-3.5 h-3.5 text-current" />
+                  </Link>
+                </div>
+              )}
               {renderFilterControls()}
 
               {loading ? (
@@ -688,9 +995,8 @@ export function HomeClient() {
                     type="button"
                     onClick={() => {
                       setSearchQuery("");
-                      setSelectedIncomeFilter("ALL");
                       setSmartFilter("ALL");
-                      setFilterMatchedOnly(false);
+                      resetAdvancedFilters();
                     }}
                     className="mt-2 px-5 py-2 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-xs font-semibold transition-colors cursor-pointer"
                   >
@@ -721,76 +1027,92 @@ export function HomeClient() {
               aria-label="Profile alignment, deadlines, and circles"
               className="w-full lg:sticky lg:top-[84px] space-y-5"
             >
-              {/* Widget A: Profile Alignment Card */}
-              <div className="surface-card p-5 space-y-3.5">
+              {/* Widget A: Profile Alignment Card (Royal Blue) */}
+              <div className="rounded-[22px] bg-gradient-to-br from-[#0A4DA2] to-[#083370] text-white p-5 shadow-[0_14px_30px_-14px_rgba(10,77,162,0.45)] space-y-3.5">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
+                  <h2 className="text-[11px] font-bold uppercase tracking-wider text-blue-100">
                     Profile Alignment
                   </h2>
-                  <Link
-                    href="/profile"
-                    className="text-xs font-semibold text-[#0A4DA2] hover:underline"
-                  >
-                    Edit Profile
-                  </Link>
+                  {hasProfile && (
+                    <Link
+                      href="/profile"
+                      className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+                    >
+                      Edit Profile
+                    </Link>
+                  )}
                 </div>
 
                 {hasProfile && profile ? (
-                  <div className="space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between py-1.5 border-b border-[#E2E8F0]">
-                      <span className="text-[#64748B] font-medium">Current GWA</span>
-                      <span className="font-bold text-[#0F172A] tabular-nums-strict">
+                  <div className="space-y-1 text-xs">
+                    <div className="flex items-center justify-between py-2 border-b border-white/15">
+                      <span className="text-blue-200 font-medium">Current GWA</span>
+                      <span className="font-bold text-white tabular-nums-strict">
                         {profile.gwa != null ? profile.gwa.toFixed(2) : "Not set"}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between py-1.5 border-b border-[#E2E8F0]">
-                      <span className="text-[#64748B] font-medium">Income Tier</span>
-                      <span className="font-bold text-[#0F172A] uppercase">
+                    <div className="flex items-center justify-between py-2 border-b border-white/15">
+                      <span className="text-blue-200 font-medium">Income Tier</span>
+                      <span className="font-bold text-[#FDE68A] uppercase tracking-wide">
                         {profile.incomeBracket || "Not set"}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between py-1.5">
-                      <span className="text-[#64748B] font-medium">Residency</span>
-                      <span className="font-bold text-[#0F172A] truncate max-w-[150px]">
+                    <div className="flex items-center justify-between pt-2">
+                      <span className="text-blue-200 font-medium">Residency</span>
+                      <span className="font-bold text-white truncate max-w-[150px]">
                         {profile.city || "Not set"}
                       </span>
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <p className="text-xs text-[#475569] leading-relaxed">
-                      Enter your GWA, income tier, and residency to rank scholarships by eligibility.
-                    </p>
+                    <div className="space-y-1 text-xs">
+                      <div className="flex items-center justify-between py-1.5 border-b border-white/15">
+                        <span className="text-blue-200 font-medium">Current GWA</span>
+                        <span className="text-[11px] font-semibold text-blue-200/80">Not set</span>
+                      </div>
+                      <div className="flex items-center justify-between py-1.5 border-b border-white/15">
+                        <span className="text-blue-200 font-medium">Income Tier</span>
+                        <span className="text-[11px] font-semibold text-blue-200/80">Not set</span>
+                      </div>
+                      <div className="flex items-center justify-between py-1.5">
+                        <span className="text-blue-200 font-medium">Residency</span>
+                        <span className="text-[11px] font-semibold text-blue-200/80">Not set</span>
+                      </div>
+                    </div>
                     <Link
                       href="/profile"
-                      className="w-full py-2 px-4 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-xs font-semibold flex items-center justify-center transition-colors"
+                      className="w-full py-2 px-4 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-bold flex items-center justify-center transition-colors"
                     >
-                      Set Up Profile
+                      Set Up Academic Profile
                     </Link>
                   </div>
                 )}
               </div>
 
-              {/* Widget B: Closing Soon Deadlines */}
-              <div className="surface-card p-5 space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#0F172A] inline-flex items-center gap-1.5">
+              {/* Widget B: Iskolarboard Stacked Deck */}
+              <CommunityPulseWidget />
+
+              {/* Widget C: Closing Soon Deadlines (Warm Coral Tint) */}
+              <div className="rounded-[22px] bg-[#FFF5F5] p-4 shadow-[0_8px_24px_-14px_rgba(232,69,60,0.20)] space-y-3">
+                <div className="flex items-center justify-between px-0.5">
+                  <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#991B1B] inline-flex items-center gap-1.5">
                     <ClockIcon className="w-3.5 h-3.5 text-[#E8453C]" />
                     <span>Closing Soon</span>
                   </h2>
-                  <span className="text-[11px] font-semibold text-[#64748B]">Top 3</span>
+                  <span className="text-[10px] font-bold text-[#B91C1C]/70 uppercase tracking-wider">Top 3</span>
                 </div>
 
                 {closingSoonList.length === 0 ? (
-                  <p className="text-xs text-[#64748B]">
+                  <p className="text-xs text-[#991B1B]/70 py-2 px-0.5">
                     No upcoming fixed deadlines right now.
                   </p>
                 ) : (
-                  <ul className="space-y-2.5">
+                  <ul className="space-y-2">
                     {closingSoonList.map(({ item, days }) => (
                       <li
                         key={item.id}
-                        className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-2.5"
+                        className="p-3 rounded-xl bg-white/95 shadow-[0_2px_8px_-4px_rgba(153,27,27,0.10)] flex items-center justify-between gap-2.5"
                       >
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-[#0F172A] truncate">
@@ -800,7 +1122,15 @@ export function HomeClient() {
                             {item.provider}
                           </p>
                         </div>
-                        <span className="px-2 py-0.5 rounded-full bg-[#E8453C] text-white text-[10px] font-bold shrink-0 tabular-nums-strict">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 tabular-nums-strict ${
+                            days !== null && days <= 3
+                              ? "bg-[#E8453C] text-white"
+                              : days !== null && days <= 14
+                                ? "bg-[#F97316] text-white"
+                                : "bg-[#EFF6FF] text-[#0A4DA2]"
+                          }`}
+                        >
                           {days === 0 ? "Today" : `${days}d`}
                         </span>
                       </li>
@@ -809,28 +1139,28 @@ export function HomeClient() {
                 )}
               </div>
 
-              {/* Widget C: My Announcement GCs */}
-              <div className="surface-card p-5 space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
+              {/* Widget D: My Announcement GCs (Soft Cobalt Tint) */}
+              <div className="rounded-[22px] bg-[#F0F7FF] p-4 shadow-[0_8px_24px_-14px_rgba(10,77,162,0.18)] space-y-3">
+                <div className="flex items-center justify-between px-0.5">
+                  <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#0A4DA2]">
                     My Announcement GCs
                   </h2>
                   <Link
                     href="/groups"
-                    className="text-xs font-semibold text-[#0A4DA2] hover:underline"
+                    className="text-[11px] font-bold text-[#0A4DA2] hover:underline"
                   >
-                    View All
+                    View All →
                   </Link>
                 </div>
 
                 {joinedGroups.length === 0 ? (
-                  <div className="space-y-2.5">
-                    <p className="text-xs text-[#475569]">
+                  <div className="space-y-2.5 px-0.5">
+                    <p className="text-xs text-[#334155]">
                       Join a student circle for peer scholarship updates and pinned reminders.
                     </p>
                     <Link
                       href="/groups"
-                      className="w-full py-2 px-4 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#0A4DA2] hover:bg-[#DBEAFE] text-xs font-semibold flex items-center justify-center transition-colors"
+                      className="w-full py-2 px-4 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-xs font-semibold flex items-center justify-center transition-colors"
                     >
                       Discover GCs
                     </Link>
@@ -841,7 +1171,7 @@ export function HomeClient() {
                       <li key={g.id}>
                         <Link
                           href={`/groups/${g.id}`}
-                          className="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#0A4DA2] flex items-center justify-between gap-2 transition-colors"
+                          className="p-3 rounded-xl bg-white/95 hover:bg-white shadow-[0_2px_8px_-4px_rgba(10,77,162,0.10)] flex items-center justify-between gap-2 transition-all"
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-bold text-[#0F172A] truncate">
@@ -852,7 +1182,7 @@ export function HomeClient() {
                             </p>
                           </div>
                           {g.announcementOnly && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-[10px] font-bold shrink-0">
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold shrink-0">
                               Announce
                             </span>
                           )}
@@ -1096,6 +1426,12 @@ export function HomeClient() {
           onSubmitted={handleDirectApplied}
         />
       )}
-    </div>
+    
+      <SubmitScholarshipModal
+        open={submitModalOpen}
+        onClose={() => setSubmitModalOpen(false)}
+        onSubmitted={() => loadData(filterExpired)}
+      />
+</div>
   );
 }

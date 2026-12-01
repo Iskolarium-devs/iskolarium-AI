@@ -33,3 +33,10 @@ yarn-error.log*
 # Turbopack panic logs & scratch
 *.log
 scratch/
+
+# Local env, SQLite DB, and uploads (never commit)
+.env
+.env.local
+prisma/dev.db
+prisma/dev.db-journal
+storage/

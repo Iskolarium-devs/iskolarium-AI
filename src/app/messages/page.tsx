@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { MessageIcon } from "@/components/OutlineIcons";
 
 interface Message {
@@ -11,8 +12,8 @@ interface Message {
   isAnonymous: boolean;
   isRead: boolean;
   createdAt: string;
-  sender?: { id: string; name: string; email: string };
-  receiver?: { id: string; name: string; email: string };
+  sender?: { id: string; name: string; email: string; username?: string | null; role?: string };
+  receiver?: { id: string; name: string; email: string; username?: string | null; role?: string };
 }
 
 export default function MessagesPage() {
@@ -21,7 +22,7 @@ export default function MessagesPage() {
   const [loading, setLoading] = useState(true);
   const [showCompose, setShowCompose] = useState(false);
 
-  const [receiverEmail, setReceiverEmail] = useState("");
+  const [receiverUsername, setReceiverUsername] = useState("");
   const [subject, setSubject] = useState("");
   const [content, setContent] = useState("");
   const [isAnonymous, setIsAnonymous] = useState(false);
@@ -61,7 +62,7 @@ export default function MessagesPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          receiverEmail,
+          receiverUsername,
           subject,
           content,
           isAnonymous,
@@ -74,7 +75,7 @@ export default function MessagesPage() {
       }
 
       setShowCompose(false);
-      setReceiverEmail("");
+      setReceiverUsername("");
       setSubject("");
       setContent("");
       setIsAnonymous(false);
@@ -180,9 +181,13 @@ export default function MessagesPage() {
                         ? "Anonymous Student"
                         : party?.name || "Unknown"}
                     </span>
-                    {(!m.isAnonymous || box === "sent") && party?.email && (
+                    {(!m.isAnonymous || box === "sent") && (party?.username ? (
+                      <Link href={`/scholars/${party.username}`} className="text-[#0A4DA2] hover:underline font-mono font-semibold">
+                        @{party.username}
+                      </Link>
+                    ) : party?.email ? (
                       <span className="text-slate-500 font-mono">({party.email})</span>
-                    )}
+                    ) : null)}
                   </div>
                   <span className="text-slate-500 font-medium">
                     {new Date(m.createdAt).toLocaleString()}
@@ -230,14 +235,14 @@ export default function MessagesPage() {
             <form onSubmit={handleSendMessage} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  Recipient Email *
+                  Recipient Username *
                 </label>
                 <input
-                  type="email"
+                  type="text"
                   required
-                  value={receiverEmail}
-                  onChange={(e) => setReceiverEmail(e.target.value)}
-                  placeholder="student@university.edu.ph"
+                  value={receiverUsername}
+                  onChange={(e) => setReceiverUsername(e.target.value)}
+                  placeholder="@juan_dela_cruz"
                   className="w-full px-3.5 py-2.5 bg-white border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-900 min-h-[44px]"
                 />
               </div>

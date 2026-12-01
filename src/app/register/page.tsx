@@ -8,6 +8,7 @@ import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 
 export default function RegisterPage() {
   const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -31,6 +32,12 @@ export default function RegisterPage() {
     setPasswordTouched(true);
     setError("");
 
+    const cleanUsername = username.trim().replace(/^@/, "").toLowerCase();
+    if (!/^[a-z0-9_]{3,24}$/.test(cleanUsername)) {
+      setError("Username must be 3–24 characters (lowercase letters, numbers, or underscores).");
+      return;
+    }
+
     if (!isEmailValid) {
       setError("Please enter a valid email address.");
       return;
@@ -47,7 +54,7 @@ export default function RegisterPage() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, username: cleanUsername, email, password }),
       });
 
       const data = await res.json();
@@ -155,6 +162,36 @@ export default function RegisterPage() {
               placeholder="Maria Santos"
               className="w-full min-h-[44px] px-4 py-2.5 bg-white border border-[#CBD5E1] rounded-xl text-sm text-[#0F172A] placeholder-[#64748B] focus:outline-none focus:border-[#0A4DA2]"
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="register-username"
+              className="block text-xs font-semibold text-[#0F172A] mb-1.5"
+            >
+              Student Username <span className="text-[#E8453C]" aria-hidden="true">*</span>
+            </label>
+            <div className="relative">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[#64748B]">@</span>
+              <input
+                id="register-username"
+                name="username"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                minLength={3}
+                maxLength={24}
+                value={username}
+                onChange={(e) => setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, "").toLowerCase())}
+                placeholder="maria_santos"
+                className="w-full min-h-[44px] pl-8 pr-4 py-2.5 bg-white border border-[#CBD5E1] rounded-xl text-sm text-[#0F172A] placeholder-[#64748B] focus:outline-none focus:border-[#0A4DA2]"
+              />
+            </div>
+            <p className="text-[11px] text-[#64748B] mt-1">
+              Unique handle used by fellow students to message you directly.
+            </p>
           </div>
 
           <div>

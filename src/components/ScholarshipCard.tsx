@@ -1,5 +1,7 @@
 "use client";
 
+import { evaluateEligibilityDetails } from "@/lib/matching";
+
 import React, { useState, useRef } from "react";
 import Link from "next/link";
 import {
@@ -42,6 +44,7 @@ export interface ScholarshipItem {
   criteria: Criteria | null;
   isMatched: boolean;
   matchScore?: number;
+  matchReasons?: string[];
 }
 
 export interface StudentProfileSummary {
@@ -228,7 +231,7 @@ export function ScholarshipCard({
   return (
     <div className="card-container-query h-full">
       <article
-        className={`surface-card-interactive flex flex-col justify-between h-full ${
+        className={`surface-card-interactive gold-hover-card flex flex-col justify-between h-full ${
           hasProfile && score === 0 ? "opacity-75" : "opacity-100"
         }`}
       >
@@ -255,11 +258,18 @@ export function ScholarshipCard({
                 </span>
               )}
 
-              {hasProfile && item.matchScore !== undefined && (
+              {hasProfile && item.matchScore !== undefined ? (
                 <span
                   className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full tabular-nums-strict whitespace-nowrap ${tier.badgeClass}`}
                 >
                   {tier.label}
+                </span>
+              ) : (
+                <span
+                  title="Add your academic profile to calculate your personalized Match %"
+                  className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#64748B] border border-[#E2E8F0] whitespace-nowrap"
+                >
+                  Match % Locked
                 </span>
               )}
             </div>
@@ -282,6 +292,21 @@ export function ScholarshipCard({
             </div>
           )}
 
+          {/* Predictive Feed Signals (Peer affinity, GWA fit, Urgency) */}
+          {hasProfile && item.matchReasons && item.matchReasons.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {item.matchReasons.map((reason, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[10px] font-semibold text-[#0A4DA2]"
+                >
+                  <CheckIcon className="w-2.5 h-2.5 text-current shrink-0" />
+                  <span>{reason}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
           {/* Title & Description with guaranteed alignment */}
           <div className="space-y-1.5 min-h-[72px]">
             <h3 className="text-base sm:text-[17px] font-bold text-[#0F172A] leading-snug line-clamp-2">
@@ -301,9 +326,20 @@ export function ScholarshipCard({
           {/* Grant Coverage Summary */}
           <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-3 min-h-[58px]">
             <div className="min-w-0">
-              <span className="block text-[10px] uppercase font-bold text-[#64748B] tracking-wider">
-                Grant Coverage
-              </span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[10px] uppercase font-bold text-[#64748B] tracking-wider">
+                  Grant Coverage
+                </span>
+                {item.myApplication ? (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[9px] font-bold uppercase">
+                    Applied · {item.myApplication.status}
+                  </span>
+                ) : isDirectInApp ? (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#0A4DA2] text-[9px] font-bold">
+                    Direct Apply{Array.isArray(item.requiredDocuments) && item.requiredDocuments.length > 0 ? ` · ${item.requiredDocuments.length} docs` : ""}
+                  </span>
+                ) : null}
+              </div>
               <span className="text-xs sm:text-sm font-bold text-[#0F172A] block truncate">
                 {item.awardAmount || "Full Tuition / Academic Allowance"}
               </span>
@@ -352,11 +388,11 @@ export function ScholarshipCard({
                 aria-expanded={whyOpen}
                 aria-controls={`why-panel-${item.id}`}
                 onClick={() => setWhyOpen((prev) => !prev)}
-                className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-[#0A4DA2] hover:bg-[#F1F5F9] transition-colors cursor-pointer"
+                className={`w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold hover:bg-[#F1F5F9] transition-colors cursor-pointer ${score === 0 ? "text-[#B91C1C]" : "text-[#0A4DA2]"}`}
               >
                 <span className="inline-flex items-center gap-1.5">
                   <SlidersIcon className="w-3.5 h-3.5 text-current" />
-                  <span>Why You Matched</span>
+                  <span>{score === 0 ? "Why You Didn't Match" : "Why You Matched"}</span>
                 </span>
                 <ChevronRightIcon
                   className={`w-3.5 h-3.5 text-current transition-transform duration-150 ${
@@ -371,9 +407,71 @@ export function ScholarshipCard({
                   className="px-3.5 pb-3.5 pt-2 border-t border-[#E2E8F0] bg-white space-y-2.5 text-[11px]"
                 >
                   {score === 0 ? (
-                    <p className="text-[#B91C1C] font-medium leading-relaxed">
-                      One or more categorical gatekeepers (GWA cutoff, income ceiling, residency, or degree major) did not match your current profile.
-                    </p>
+                    (() => {
+                      const checks = evaluateEligibilityDetails(studentProfile, item.criteria);
+                      const unmet = checks.filter((c) => c.status !== "met");
+                      const met = checks.filter((c) => c.status === "met");
+                      const hasMissing = checks.some((c) => c.status === "missing");
+
+                      return (
+                        <div className="space-y-2.5">
+                          {unmet.length > 0 ? (
+                            <div className="space-y-1.5">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-[#B91C1C]">
+                                Requirements Not Met ({unmet.length})
+                              </p>
+                              {unmet.map((c) => (
+                                <div
+                                  key={c.label}
+                                  className={`p-2 rounded-lg border ${
+                                    c.status === "missing"
+                                      ? "bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]"
+                                      : "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2 font-bold">
+                                    <span>{c.status === "missing" ? "⚠" : "✕"} {c.label}</span>
+                                    <span className="text-[10px] font-semibold">
+                                      {c.status === "missing" ? "Profile Incomplete" : "Mismatch"}
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] mt-0.5 opacity-90">
+                                    Required: <strong>{c.required}</strong> · Yours: <strong>{c.yours}</strong>
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-[#B91C1C] font-medium leading-relaxed">
+                              One or more eligibility gatekeepers did not match your current profile.
+                            </p>
+                          )}
+
+                          {met.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {met.map((c) => (
+                                <span
+                                  key={c.label}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC] font-semibold"
+                                >
+                                  <CheckIcon className="w-3 h-3 text-current" />
+                                  {c.label}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {hasMissing && (
+                            <Link
+                              href="/profile"
+                              className="inline-block text-[11px] font-bold text-[#0A4DA2] hover:underline pt-0.5"
+                            >
+                              Complete your profile to re-check eligibility →
+                            </Link>
+                          )}
+                        </div>
+                      );
+                    })()
                   ) : (
                     <>
                       <div className="space-y-1">
@@ -611,6 +709,22 @@ export function ScholarshipCard({
                 </p>
               </div>
 
+              {Array.isArray(item.requiredDocuments) && item.requiredDocuments.length > 0 && (
+                <div className="p-4 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0] space-y-2">
+                  <h4 className="font-bold text-[#0F172A] uppercase tracking-wider text-xs">
+                    Required Documents ({item.requiredDocuments.length})
+                  </h4>
+                  <ul className="space-y-1.5 text-xs text-[#334155]">
+                    {item.requiredDocuments.map((doc, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <CheckIcon className="w-3.5 h-3.5 text-[#15803D] shrink-0 mt-0.5" />
+                        <span>{String(doc)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="p-3.5 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0]">
                   <span className="block text-[11px] text-[#64748B] font-semibold">
@@ -738,7 +852,7 @@ export function ScholarshipCard({
                     <span>{isDeadlinePassed ? "Deadline Passed" : "Apply Directly"}</span>
                   </button>
                 )
-              ) : (
+              ) : item.applicationLink ? (
                 <a
                   href={item.applicationLink}
                   target="_blank"
@@ -748,6 +862,10 @@ export function ScholarshipCard({
                   <span>Apply Now</span>
                   <ArrowUpRightIcon className="w-3.5 h-3.5 text-white" />
                 </a>
+              ) : (
+                <span className="min-h-[40px] px-5 py-2 rounded-full bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1] text-xs font-semibold flex items-center justify-center">
+                  In-Person / Office Filing
+                </span>
               )}
             </div>
           </div>

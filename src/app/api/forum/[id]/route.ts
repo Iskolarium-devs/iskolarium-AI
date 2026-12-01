@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 
-// PATCH /api/forum/[id] - Upvote or toggle resolved
+// PATCH /api/forum/[id] - Upvote, toggle resolved, or pin for 48h
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -15,7 +15,7 @@ export async function PATCH(
 
     const { id } = await params;
     const body = await req.json();
-    const { action } = body; // "upvote" | "toggleResolved"
+    const { action } = body; // "upvote" | "toggleResolved" | "pin48h"
 
     const post = await prisma.forumPost.findUnique({ where: { id } });
     if (!post) {
@@ -23,14 +23,8 @@ export async function PATCH(
     }
 
     if (action === "upvote") {
-      // Check if user has already upvoted this post
       const existingUpvote = await prisma.postUpvote.findUnique({
-        where: {
-          userId_postId: {
-            userId: user.id,
-            postId: id,
-          },
-        },
+        where: { userId_postId: { userId: user.id, postId: id } },
       });
 
       if (existingUpvote) {
@@ -40,25 +34,15 @@ export async function PATCH(
         );
       }
 
-      // Record upvote and increment count atomically
       const [, updated] = await prisma.$transaction([
-        prisma.postUpvote.create({
-          data: {
-            userId: user.id,
-            postId: id,
-          },
-        }),
-        prisma.forumPost.update({
-          where: { id },
-          data: { upvotes: { increment: 1 } },
-        }),
+        prisma.postUpvote.create({ data: { userId: user.id, postId: id } }),
+        prisma.forumPost.update({ where: { id }, data: { upvotes: { increment: 1 } } }),
       ]);
 
       return NextResponse.json({ upvotes: updated.upvotes, hasUpvoted: true });
     }
 
     if (action === "toggleResolved") {
-      // Only author or admin can mark resolved
       if (post.authorId !== user.id && user.role !== "ADMIN") {
         return NextResponse.json({ error: "Only the post author or admin can mark as resolved" }, { status: 403 });
       }
@@ -68,6 +52,47 @@ export async function PATCH(
         data: { isResolved: !post.isResolved },
       });
       return NextResponse.json({ isResolved: updated.isResolved });
+    }
+
+    if (action === "pin48h") {
+      if (post.authorId !== user.id) {
+        return NextResponse.json({ error: "Only the post author can pin this question" }, { status: 403 });
+      }
+
+      if (post.pinnedUntil && new Date(post.pinnedUntil).getTime() > Date.now()) {
+        return NextResponse.json({ error: "This question is already pinned" }, { status: 400 });
+      }
+
+      const account = await prisma.userAccount.findUnique({
+        where: { id: user.id },
+        select: { pinCredits: true },
+      });
+
+      if (!account || account.pinCredits < 1) {
+        return NextResponse.json(
+          { error: "No Pin Credits available. Redeem one in the Rewards Store!" },
+          { status: 400 }
+        );
+      }
+
+      const pinnedUntil = new Date(Date.now() + 48 * 60 * 60 * 1000);
+
+      await prisma.$transaction([
+        prisma.userAccount.update({
+          where: { id: user.id },
+          data: { pinCredits: { decrement: 1 } },
+        }),
+        prisma.forumPost.update({
+          where: { id },
+          data: { pinnedUntil },
+        }),
+      ]);
+
+      return NextResponse.json({
+        pinnedUntil,
+        isPinned: true,
+        remainingPinCredits: account.pinCredits - 1,
+      });
     }
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
@@ -89,11 +114,11 @@ export async function GET(
     const post = await prisma.forumPost.findUnique({
       where: { id },
       include: {
-        author: { select: { id: true, name: true, role: true } },
+        author: { select: { id: true, name: true, role: true, activeBadge: true } },
         upvotesRel: user ? { where: { userId: user.id } } : false,
         comments: {
           include: {
-            author: { select: { id: true, name: true, role: true } },
+            author: { select: { id: true, name: true, role: true, activeBadge: true } },
           },
           orderBy: { createdAt: "asc" },
         },
@@ -112,9 +137,10 @@ export async function GET(
       ...post,
       hasUpvoted,
       isOwner: Boolean(isViewerPostAuthor),
-      author: post.isAnonymous && !isAuthorAdmin && !isViewerPostAuthor
-        ? { id: "anonymous", name: "Anonymous Iskolar", role: "STUDENT" }
-        : post.author,
+      author:
+        post.isAnonymous && !isAuthorAdmin && !isViewerPostAuthor
+          ? { id: "anonymous", name: "Anonymous Iskolar", role: "STUDENT", activeBadge: null }
+          : post.author,
       comments: post.comments.map((c) => {
         const isCommentAuthor = user?.id === c.authorId;
         return {
@@ -122,9 +148,10 @@ export async function GET(
           content: c.content,
           isAnonymous: c.isAnonymous,
           createdAt: c.createdAt,
-          author: c.isAnonymous && !isAuthorAdmin && !isCommentAuthor
-            ? { id: "anonymous", name: "Anonymous User", role: "STUDENT" }
-            : c.author,
+          author:
+            c.isAnonymous && !isAuthorAdmin && !isCommentAuthor
+              ? { id: "anonymous", name: "Anonymous User", role: "STUDENT", activeBadge: null }
+              : c.author,
         };
       }),
     };

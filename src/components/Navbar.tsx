@@ -1,5 +1,7 @@
 "use client";
 
+import { NotificationBell } from "@/components/NotificationBell";
+
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
@@ -19,6 +21,7 @@ interface User {
   name: string;
   email: string;
   role: string;
+  avatarUrl?: string | null;
 }
 
 function getInitials(name: string): string {
@@ -30,6 +33,61 @@ function getInitials(name: string): string {
 }
 
 export default function Navbar() {
+  useEffect(() => {
+    let activeEl: HTMLElement | null = null;
+    let targetX = 0, targetY = 0;
+    let curX = 0, curY = 0;
+    let tailX = 0, tailY = 0;
+    let rafId = 0;
+
+    const tick = () => {
+      if (activeEl) {
+        // Primary pool glides smoothly toward cursor
+        curX += (targetX - curX) * 0.16;
+        curY += (targetY - curY) * 0.16;
+        // Trailing liquid tail lags behind for organic flow
+        tailX += (curX - tailX) * 0.08;
+        tailY += (curY - tailY) * 0.08;
+
+        const speed = Math.min(90, Math.hypot(targetX - curX, targetY - curY) * 1.4);
+        activeEl.style.setProperty("--mx", `${curX.toFixed(1)}px`);
+        activeEl.style.setProperty("--my", `${curY.toFixed(1)}px`);
+        activeEl.style.setProperty("--tx", `${tailX.toFixed(1)}px`);
+        activeEl.style.setProperty("--ty", `${tailY.toFixed(1)}px`);
+        activeEl.style.setProperty("--lvel", `${speed.toFixed(1)}px`);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      const el = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+        ".gold-hover-surface, .gold-hover-card, .gold-hover-nav"
+      );
+      if (!el) {
+        activeEl = null;
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (el !== activeEl) {
+        activeEl = el;
+        curX = tailX = targetX = x;
+        curY = tailY = targetY = y;
+      } else {
+        targetX = x;
+        targetY = y;
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("pointermove", onMove);
+    };
+  }, []);
+
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -55,6 +113,12 @@ export default function Navbar() {
   useEffect(() => {
     fetchCurrentUser();
   }, [pathname]);
+
+  useEffect(() => {
+    const onProfileUpdated = () => fetchCurrentUser();
+    window.addEventListener("iskolarium:profile-updated", onProfileUpdated);
+    return () => window.removeEventListener("iskolarium:profile-updated", onProfileUpdated);
+  }, []);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -135,6 +199,7 @@ export default function Navbar() {
                   label: "Messages",
                   icon: <MessageIcon className="w-4 h-4 text-current" />,
                 },
+
               ]),
       ]
     : [
@@ -154,6 +219,57 @@ export default function Navbar() {
           icon: null,
         },
       ];
+
+  const isOnboardingRoute = pathname?.startsWith("/onboarding");
+
+  if (isOnboardingRoute) {
+    return (
+      <header className="sticky top-3 z-50 w-full pointer-events-none">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pointer-events-auto">
+          <div className="nav-pill-shell px-4 py-2 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 pl-1 pr-2 py-1 select-none">
+              <div className="w-8 h-8 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center p-1 shrink-0">
+                <Image
+                  src="/logo.png"
+                  alt="Iskolarium Logo"
+                  width={24}
+                  height={24}
+                  className="object-contain w-6 h-6"
+                  priority
+                />
+              </div>
+              <span className="font-display font-bold text-base sm:text-lg tracking-tight text-[#0A4DA2] leading-none">
+                Iskolarium
+              </span>
+            </div>
+
+            <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] font-semibold text-[#475569]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#0A4DA2]" />
+              Complete account setup to unlock navigation
+            </span>
+
+            <div className="flex items-center gap-2.5">
+              {user && (
+                <span className="hidden md:inline-flex items-center gap-2 text-xs font-semibold text-[#334155]">
+                  <span className="w-7 h-7 rounded-full bg-[#0A4DA2] text-white text-[11px] font-bold flex items-center justify-center">
+                    {getInitials(user.name)}
+                  </span>
+                  <span className="max-w-[140px] truncate">{user.name}</span>
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-3.5 py-1.5 rounded-full border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#334155] transition-colors cursor-pointer"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header className="sticky top-3 z-50 w-full pointer-events-none">
@@ -181,7 +297,7 @@ export default function Navbar() {
 
           {/* Center: Clean Pill Navigation Links (Desktop) */}
           <nav
-            className="hidden md:flex items-center gap-1"
+            className="hidden md:flex items-center gap-1 gold-hover-surface"
             aria-label="Primary Navigation"
           >
             {navLinks.map((item) => {
@@ -217,14 +333,23 @@ export default function Navbar() {
               />
             ) : user ? (
               <div className="flex items-center gap-2">
+                <NotificationBell showPoints={user.role === "STUDENT"} />
                 <Link
                   href="/profile"
                   className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#CBD5E1] transition-colors"
                   title="Manage your academic profile"
                 >
-                  <span className="w-7 h-7 rounded-full bg-[#0A4DA2] text-white text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums-strict">
-                    {getInitials(user.name)}
-                  </span>
+                  {user.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt={user.name}
+                      className="w-7 h-7 rounded-full object-cover border border-[#BFDBFE] shrink-0"
+                    />
+                  ) : (
+                    <span className="w-7 h-7 rounded-full bg-[#0A4DA2] text-white text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums-strict">
+                      {getInitials(user.name)}
+                    </span>
+                  )}
                   <span className="hidden lg:inline text-xs font-semibold text-[#0F172A] max-w-[110px] truncate">
                     {user.name}
                   </span>

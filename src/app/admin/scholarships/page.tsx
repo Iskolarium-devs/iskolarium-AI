@@ -27,6 +27,7 @@ interface Scholarship {
   title: string;
   provider: string;
   description: string;
+  requiredDocuments?: string[];
   awardAmount: string | null;
   deadlineDate: string | null;
   applicationLink: string;
@@ -162,13 +163,15 @@ export default function AdminScholarshipsPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const currentSchol = editingId ? scholarships.find((item) => item.id === editingId) : null;
       const payload = {
         title,
         provider,
         description,
+        requiredDocuments: currentSchol?.requiredDocuments ?? [],
         awardAmount: awardAmount || null,
         deadlineDate: deadlineDate ? new Date(deadlineDate).toISOString() : null,
-        applicationLink,
+        applicationLink: /^(none|null|n\/a)$/i.test(applicationLink.trim()) ? "" : applicationLink.trim(),
         status,
         criteria: {
           minGwa: minGwa ? parseFloat(minGwa) : null,
@@ -222,6 +225,7 @@ export default function AdminScholarshipsPage() {
           title: s.title,
           provider: s.provider,
           description: s.description,
+          requiredDocuments: s.requiredDocuments ?? [],
           awardAmount: s.awardAmount,
           deadlineDate: s.deadlineDate,
           applicationLink: s.applicationLink,
@@ -325,166 +329,6 @@ export default function AdminScholarshipsPage() {
           </button>
         </div>
       </div>
-
-      {/* Multimodal AI Ingestion Engine */}
-      <section className="surface-card p-6 sm:p-8 space-y-6">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#0A4DA2] shrink-0">
-              <SlidersIcon className="w-5 h-5 text-[#0A4DA2]" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-[#0F172A]">
-                Multimodal Extraction Engine
-              </h2>
-              <p className="text-xs text-[#475569] mt-0.5">
-                Parses bulletin URLs or scholarship flyer screenshots into structured drafts with AI confidence scoring.
-              </p>
-            </div>
-          </div>
-
-          {/* Mode Switcher */}
-          <div className="flex rounded-full bg-[#F1F5F9] p-1 border border-[#E2E8F0]">
-            <button
-              type="button"
-              onClick={() => {
-                setIngestTab("url");
-                setIngestResult(null);
-                setIngestError("");
-              }}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
-                ingestTab === "url"
-                  ? "bg-white text-[#0A4DA2] border border-[#E2E8F0] font-bold"
-                  : "text-[#475569] hover:text-[#0F172A]"
-              }`}
-            >
-              <LinkIcon className="w-3.5 h-3.5" />
-              <span>URL Ingestion</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIngestTab("image");
-                setIngestResult(null);
-                setIngestError("");
-              }}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
-                ingestTab === "image"
-                  ? "bg-white text-[#0A4DA2] border border-[#E2E8F0] font-bold"
-                  : "text-[#475569] hover:text-[#0F172A]"
-              }`}
-            >
-              <UploadIcon className="w-3.5 h-3.5" />
-              <span>Screenshot / Flyer</span>
-            </button>
-          </div>
-        </div>
-
-        <form onSubmit={handleIngest} className="space-y-4">
-          {ingestTab === "url" ? (
-            <div>
-              <label
-                htmlFor="input-ingest-url"
-                className="block text-xs font-semibold text-[#0F172A] mb-1.5"
-              >
-                Announcement URL
-              </label>
-              <input
-                id="input-ingest-url"
-                name="ingestUrl"
-                type="url"
-                required
-                value={ingestUrl}
-                onChange={(e) => setIngestUrl(e.target.value)}
-                placeholder="https://ched.gov.ph/..."
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0F172A] placeholder-[#64748B] focus:outline-none focus:border-[#0A4DA2]"
-              />
-            </div>
-          ) : (
-            <div>
-              <label
-                htmlFor="input-ingest-image"
-                className="block text-xs font-semibold text-[#0F172A] mb-1.5"
-              >
-                Upload Announcement Flyer / Memo Screenshot
-              </label>
-              <label className="relative flex flex-col items-center justify-center p-8 rounded-2xl border-2 border-dashed border-[#CBD5E1] hover:border-[#0A4DA2] bg-[#F8FAFC] transition-colors cursor-pointer">
-                <input
-                  id="input-ingest-image"
-                  name="ingestImage"
-                  type="file"
-                  accept="image/*"
-                  required
-                  onChange={handleImageFileChange}
-                  className="absolute inset-0 opacity-0 cursor-pointer"
-                />
-                <div className="w-11 h-11 rounded-full bg-white border border-[#E2E8F0] flex items-center justify-center text-[#0A4DA2] mb-2">
-                  <UploadIcon className="w-5 h-5" />
-                </div>
-                <span className="text-xs font-semibold text-[#0F172A]">
-                  {ingestImageName || "Click or drop a screenshot of a scholarship memo"}
-                </span>
-                <span className="text-[11px] text-[#64748B] mt-1">
-                  PNG, JPG, or WEBP up to 5MB (auto-compressed on client)
-                </span>
-              </label>
-            </div>
-          )}
-
-          <div className="flex justify-end pt-1">
-            <button
-              type="submit"
-              disabled={ingestLoading}
-              className="min-h-[42px] px-6 py-2 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {ingestLoading ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Extracting Multimodal Data...</span>
-                </>
-              ) : (
-                <>
-                  <ShieldCheckIcon className="w-4 h-4 text-white" />
-                  <span>Execute Extraction</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-
-        {ingestError && (
-          <div
-            role="alert"
-            className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-xs font-semibold"
-          >
-            Error: {ingestError}
-          </div>
-        )}
-
-        {ingestResult && (
-          <div className="p-5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#0F172A] flex items-center gap-1.5">
-                <ShieldCheckIcon className="w-4 h-4 text-[#0A4DA2]" />
-                <span>Extracted Record Preview</span>
-              </span>
-              <span
-                className={`text-xs font-bold px-3 py-1 rounded-full border tabular-nums-strict ${
-                  ingestResult.status === "PUBLISHED"
-                    ? "bg-[#DCFCE7] text-[#15803D] border-[#86EFAC]"
-                    : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
-                }`}
-              >
-                Status: {String(ingestResult.status)} · Confidence: {String(ingestResult.confidenceScore)}%
-              </span>
-            </div>
-
-            <pre className="text-xs text-[#0F172A] font-mono overflow-x-auto p-4 rounded-xl bg-white border border-[#E2E8F0] leading-relaxed">
-              {JSON.stringify(ingestResult, null, 2)}
-            </pre>
-          </div>
-        )}
-      </section>
 
       {/* Review Queue & Triage View */}
       <section className="surface-card p-6 sm:p-8 space-y-6">
@@ -909,19 +753,28 @@ export default function AdminScholarshipsPage() {
               </div>
 
               <div>
-                <label
-                  htmlFor="admin-link"
-                  className="block font-semibold text-[#0F172A] mb-1"
-                >
-                  Application Link <span className="text-[#E8453C]">*</span>
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label
+                    htmlFor="admin-link"
+                    className="block font-semibold text-[#0F172A]"
+                  >
+                    Application Link <span className="text-[#64748B] font-normal">(Optional)</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setApplicationLink("")}
+                    className="text-xs font-semibold text-[#0A4DA2] hover:underline cursor-pointer"
+                  >
+                    None (In-person filing)
+                  </button>
+                </div>
                 <input
                   id="admin-link"
                   name="applicationLink"
                   type="url"
-                  required
-                  value={applicationLink}
+                  value={/^(none|null|n\/a)$/i.test(applicationLink.trim()) ? "" : applicationLink}
                   onChange={(e) => setApplicationLink(e.target.value)}
+                  placeholder="Leave blank or click None if no online link yet"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-[#0F172A] text-sm focus:outline-none focus:border-[#0A4DA2]"
                 />
               </div>

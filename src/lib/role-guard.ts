@@ -35,6 +35,9 @@ export async function requireAuth() {
  */
 export async function requireRole(allowedRoles: UserRole[]) {
   const user = await requireAuth();
+  if (user.role !== "ADMIN" && !user.hasSelectedRole) {
+    redirect("/onboarding/role");
+  }
   const role = user.role as UserRole;
   if (!allowedRoles.includes(role)) {
     redirect(ROLE_HOME[role] ?? "/");

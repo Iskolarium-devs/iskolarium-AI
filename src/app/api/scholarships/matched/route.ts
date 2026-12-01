@@ -25,23 +25,27 @@ function normalizeRequiredIncome(tier?: string | null): IncomeTier | "ANY" {
   return "ANY";
 }
 
-// GET /api/scholarships/matched - Return only PUBLISHED, non-expired scholarships scored by match-engine
+function isTextMatch(studentVal?: string | null, targetVal?: string | null): "OPEN" | "MATCH" | "MISMATCH" {
+  const target = (targetVal || "").toLowerCase().trim();
+  if (!target || target === "any" || target === "all" || target === "nationwide") return "OPEN";
+  const student = (studentVal || "").toLowerCase().trim();
+  if (!student) return "OPEN";
+  return student.includes(target) || target.includes(student) ? "MATCH" : "MISMATCH";
+}
+
 export async function GET(req: Request) {
   try {
     const user = await getCurrentUser();
     const { searchParams } = new URL(req.url);
     const filterExpired = searchParams.get("includeExpired") !== "true";
-
     const now = new Date();
 
-    // 1. Fetch student's profile and existing direct applications if authenticated
     let studentProfile = null;
     const applicationByScholarship = new Map<string, { id: string; status: string }>();
+
     if (user) {
       const [profileRow, userApps] = await Promise.all([
-        prisma.studentProfile.findUnique({
-          where: { userId: user.id },
-        }),
+        prisma.studentProfile.findUnique({ where: { userId: user.id } }),
         user.role === "STUDENT"
           ? prisma.application.findMany({
               where: { studentId: user.id },
@@ -58,7 +62,6 @@ export async function GET(req: Request) {
       }
     }
 
-    // 2. Fetch ONLY PUBLISHED, non-archived scholarships
     const publishedScholarships = await prisma.scholarship.findMany({
       where: {
         status: "PUBLISHED",
@@ -70,23 +73,34 @@ export async function GET(req: Request) {
       include: {
         criteria: true,
         author: { select: { id: true, name: true } },
+        trackers: {
+          select: {
+            user: {
+              select: {
+                studentProfile: {
+                  select: { university: true, city: true, program: true },
+                },
+              },
+            },
+          },
+        },
+        _count: {
+          select: { trackers: true, applications: true },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
 
     const parseList = (val: unknown): string[] =>
-      Array.isArray(val)
-        ? val.filter((v): v is string => typeof v === "string")
-        : [];
+      Array.isArray(val) ? val.filter((v): v is string => typeof v === "string") : [];
 
-    // If user has not filled out profile or is not logged in
     if (!studentProfile) {
       return NextResponse.json({
         hasProfile: false,
         profile: null,
         totalPublished: publishedScholarships.length,
         matchedCount: publishedScholarships.length,
-        scholarships: publishedScholarships.map((s) => ({
+        scholarships: publishedScholarships.map(({ trackers: _t, _count, ...s }) => ({
           ...s,
           requiredDocuments: parseList(s.requiredDocuments),
           customQuestions: parseList(s.customQuestions),
@@ -94,11 +108,13 @@ export async function GET(req: Request) {
           sourceUrl: s.sourceUrl || s.criteria?.sourceUrl || null,
           isMatched: true,
           matchScore: 100,
+          matchReasons: _count.trackers + _count.applications > 0
+            ? [`${_count.trackers + _count.applications} students tracking`]
+            : ["Open opportunity"],
         })),
       });
     }
 
-    // 3. Format student data for match engine
     const studentInput: StudentInput = {
       id: studentProfile.id,
       gwa: studentProfile.gwa ?? 2.0,
@@ -107,8 +123,7 @@ export async function GET(req: Request) {
       incomeTier: normalizeIncomeTier(studentProfile.incomeBracket),
     };
 
-    // 4. Run calculateMatchScore for every fetched scholarship
-    const scoredScholarships = publishedScholarships.map((s) => {
+    const scoredScholarships = publishedScholarships.map(({ trackers, _count, ...s }) => {
       const criteria = s.criteria;
       const targetPrograms = criteria?.targetProgram
         ? criteria.targetProgram.split(",").map((p) => p.trim())
@@ -128,8 +143,81 @@ export async function GET(req: Request) {
         sourceUrl: s.sourceUrl || criteria?.sourceUrl || null,
       };
 
-      const matchScore = calculateMatchScore(studentInput, scholarshipInput);
-      const isMatched = matchScore > 0;
+      const baseEligibilityScore = calculateMatchScore(studentInput, scholarshipInput);
+      const uniMatch = isTextMatch(studentProfile.university, criteria?.targetUniversity);
+
+      // Hard knockout if restricted to a different university or failed base eligibility
+      if (baseEligibilityScore === 0 || uniMatch === "MISMATCH") {
+        return {
+          ...s,
+          requiredDocuments: parseList(s.requiredDocuments),
+          customQuestions: parseList(s.customQuestions),
+          myApplication: applicationByScholarship.get(s.id) ?? null,
+          sourceUrl: scholarshipInput.sourceUrl,
+          isMatched: false,
+          matchScore: 0,
+          matchReasons: [],
+        };
+      }
+
+      const reasons: string[] = [];
+
+      // 1. Explicit Eligibility Reasons
+      if (criteria?.minGwa && studentProfile.gwa != null) {
+        reasons.push(`GWA ${studentProfile.gwa} meets ${criteria.minGwa} cutoff`);
+      }
+      if (uniMatch === "MATCH" && criteria?.targetUniversity) {
+        reasons.push(`For ${criteria.targetUniversity}`);
+      }
+      if (criteria?.targetCity && isTextMatch(studentProfile.city, criteria.targetCity) === "MATCH") {
+        reasons.push(`Open to ${criteria.targetCity}`);
+      }
+
+      // 2. Peer Collaborative Signal (students from same university, city, or program)
+      let similarPeerCount = 0;
+      const sUni = (studentProfile.university || "").toLowerCase();
+      const sCity = (studentProfile.city || "").toLowerCase();
+      const sProg = (studentProfile.program || "").toLowerCase();
+
+      for (const t of trackers) {
+        const p = t.user.studentProfile;
+        if (!p) continue;
+        const sameUni = sUni && p.university && p.university.toLowerCase().includes(sUni);
+        const sameCity = sCity && p.city && p.city.toLowerCase().includes(sCity);
+        const sameProg = sProg && p.program && p.program.toLowerCase().includes(sProg);
+        if (sameUni || sameCity || sameProg) similarPeerCount++;
+      }
+
+      const peerBonus = similarPeerCount > 0 ? Math.min(12, 4 + similarPeerCount * 2) : 0;
+      if (similarPeerCount > 0) {
+        reasons.push(
+          sUni
+            ? `Popular with ${studentProfile.university} peers`
+            : `Trending in your area`
+        );
+      }
+
+      // 3. Deadline Urgency & Freshness Boost
+      let urgencyBonus = 0;
+      if (s.deadlineDate) {
+        const daysLeft = (new Date(s.deadlineDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+        if (daysLeft >= 0 && daysLeft <= 14) {
+          urgencyBonus += 6;
+          reasons.push(`Closing in ${Math.max(1, Math.ceil(daysLeft))}d`);
+        }
+      }
+      const ageDays = (now.getTime() - new Date(s.createdAt).getTime()) / (1000 * 60 * 60 * 24);
+      if (ageDays <= 7) {
+        urgencyBonus += 4;
+        if (reasons.length < 3) reasons.push("Newly verified");
+      }
+
+      // Blend 80% base eligibility + 20% predictive signals (peer affinity, university match, urgency)
+      const uniBonus = uniMatch === "MATCH" ? 6 : 0;
+      const predictiveScore = Math.min(
+        100,
+        Math.round(baseEligibilityScore * 0.8 + peerBonus + urgencyBonus + uniBonus)
+      );
 
       return {
         ...s,
@@ -137,14 +225,13 @@ export async function GET(req: Request) {
         customQuestions: parseList(s.customQuestions),
         myApplication: applicationByScholarship.get(s.id) ?? null,
         sourceUrl: scholarshipInput.sourceUrl,
-        isMatched,
-        matchScore,
+        isMatched: true,
+        matchScore: predictiveScore,
+        matchReasons: reasons.slice(0, 3),
       };
     });
 
-    // 5. Sort so highest match percentages appear at the top
     scoredScholarships.sort((a, b) => b.matchScore - a.matchScore);
-
     const matchedOnly = scoredScholarships.filter((s) => s.isMatched);
 
     return NextResponse.json({
@@ -156,9 +243,6 @@ export async function GET(req: Request) {
     });
   } catch (error) {
     console.error("Match scholarships error:", error);
-    return NextResponse.json(
-      { error: "Failed to match scholarships" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to match scholarships" }, { status: 500 });
   }
 }

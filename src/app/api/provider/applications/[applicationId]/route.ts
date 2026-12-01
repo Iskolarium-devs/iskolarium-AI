@@ -1,3 +1,4 @@
+import { sendTransactionalEmail } from "@/lib/email";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
@@ -134,7 +135,33 @@ export async function PATCH(req: Request, { params }: Params) {
         }
       }
 
+      const statusLabels: Record<string, string> = {
+        SUBMITTED: "Submitted",
+        UNDER_REVIEW: "Under Review",
+        NEEDS_REVISION: "Needs Revision",
+        ACCEPTED: "Accepted",
+        REJECTED: "Not Selected",
+      };
+      const label = statusLabels[nextStatus] || nextStatus;
+      const feedbackNote = feedbackComment ? ` Provider feedback: "${feedbackComment}"` : "";
+      await tx.notification.create({
+        data: {
+          userId: existing.studentId,
+          type: "APPLICATION_UPDATE",
+          title: `Application ${label}: ${existing.scholarship.title}`,
+          message: `Your application status is now ${label}.${feedbackNote}`,
+          linkUrl: enrolledGroupId ? `/groups/${enrolledGroupId}` : "/trackers",
+        },
+      });
+
       return { updated, enrolledGroupId };
+    });
+
+    await sendTransactionalEmail({
+      to: result.updated.student.email,
+      subject: `Iskolarium Application Update (${nextStatus}): ${existing.scholarship.title}`,
+      text: `Hi ${result.updated.student.name},\n\nYour application for "${existing.scholarship.title}" was updated to ${nextStatus}.${feedbackComment ? `\n\nFeedback: ${feedbackComment}` : ""}`,
+      html: `<p>Hi <strong>${result.updated.student.name}</strong>,</p><p>Your application for <strong>${existing.scholarship.title}</strong> was updated to <strong>${nextStatus}</strong>.</p>${feedbackComment ? `<p><strong>Provider Feedback:</strong> ${feedbackComment}</p>` : ""}`,
     });
 
     return NextResponse.json({

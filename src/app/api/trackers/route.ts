@@ -172,20 +172,33 @@ export async function POST(req: Request) {
       },
     });
 
-    // Create an automatic reminder if deadline is present
+    // Create automatic reminder(s) if deadline is present (7d/3d/24h for Early-Bird Alert holders)
     if (scholarship.deadlineDate) {
-      const deadline = new Date(scholarship.deadlineDate);
-      const reminderDate = new Date(deadline);
-      reminderDate.setDate(reminderDate.getDate() - 3); // 3 days before deadline
-
-      await prisma.reminder.create({
-        data: {
-          userId: user.id,
-          scholarshipId,
-          notificationDate: reminderDate,
-          message: `Upcoming deadline for ${scholarship.title} on ${deadline.toLocaleDateString()}`,
-        },
+      const account = await prisma.userAccount.findUnique({
+        where: { id: user.id },
+        select: { hasEarlyAlerts: true },
       });
+      const deadline = new Date(scholarship.deadlineDate);
+      const offsets = account?.hasEarlyAlerts
+        ? [
+            { days: 7, label: "7 days left" },
+            { days: 3, label: "3 days left" },
+            { days: 1, label: "24 hours left" },
+          ]
+        : [{ days: 3, label: "3 days left" }];
+
+      for (const offset of offsets) {
+        const reminderDate = new Date(deadline);
+        reminderDate.setDate(reminderDate.getDate() - offset.days);
+        await prisma.reminder.create({
+          data: {
+            userId: user.id,
+            scholarshipId,
+            notificationDate: reminderDate,
+            message: `${offset.label} before the ${scholarship.title} deadline (${deadline.toLocaleDateString()}).`,
+          },
+        });
+      }
     }
 
     return NextResponse.json({ tracker }, { status: 201 });

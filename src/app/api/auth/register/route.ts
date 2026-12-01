@@ -4,13 +4,28 @@ import { hashPassword, signToken, TOKEN_COOKIE_NAME } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
-    const { name, email, password, role } = await req.json();
+    const { name, username, email, password } = await req.json();
 
-    if (!name || !email || !password) {
-      return NextResponse.json({ error: "Name, email, and password are required" }, { status: 400 });
+    if (!name || !username || !email || !password) {
+      return NextResponse.json({ error: "Name, username, email, and password are required" }, { status: 400 });
     }
 
     const normalizedEmail = email.toLowerCase().trim();
+    const normalizedUsername = String(username).trim().replace(/^@/, "").toLowerCase();
+
+    if (!/^[a-z0-9_]{3,24}$/.test(normalizedUsername)) {
+      return NextResponse.json(
+        { error: "Username must be 3–24 characters using only lowercase letters, numbers, or underscores." },
+        { status: 400 }
+      );
+    }
+
+    const existingUsername = await prisma.userAccount.findUnique({
+      where: { username: normalizedUsername },
+    });
+    if (existingUsername) {
+      return NextResponse.json({ error: "That @username is already taken. Try another one." }, { status: 409 });
+    }
 
     const existingUser = await prisma.userAccount.findUnique({
       where: { email: normalizedEmail },
@@ -28,6 +43,7 @@ export async function POST(req: Request) {
       data: {
         name,
         email: normalizedEmail,
+        username: normalizedUsername,
         passwordHash,
         role: userRole,
         status: "ACTIVE",
@@ -36,6 +52,7 @@ export async function POST(req: Request) {
         id: true,
         name: true,
         email: true,
+        username: true,
         role: true,
         status: true,
       },
@@ -45,6 +62,7 @@ export async function POST(req: Request) {
       userId: newUser.id,
       email: newUser.email,
       role: newUser.role,
+      hasSelectedRole: false,
     });
 
     const response = NextResponse.json({ user: newUser }, { status: 201 });

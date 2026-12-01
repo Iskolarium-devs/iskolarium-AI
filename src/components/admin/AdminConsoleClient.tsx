@@ -753,46 +753,6 @@ export function AdminConsoleClient({ currentAdminId }: { currentAdminId: string 
             {/* ── TAB 2: AI INGESTION QUEUE ───────────────────────────────── */}
             {activeTab === "queue" && (
               <div className="space-y-6">
-                {/* Quick URL AI Ingest Bar */}
-                <section className="surface-card p-6 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-base font-bold text-[#0F172A]">
-                        AI URL Ingestion Pipeline
-                      </h2>
-                      <p className="text-xs text-[#64748B]">
-                        Paste a scholarship announcement URL to extract GWA, income, and deadline fields via Gemini. For flyer uploads or manual field editing, open the{" "}
-                        <Link href="/admin/scholarships" className="text-[#0A4DA2] font-semibold hover:underline">
-                          Full Criteria &amp; Flyer Editor
-                        </Link>
-                        .
-                      </p>
-                    </div>
-                  </div>
-
-                  <form onSubmit={handleIngestUrl} className="flex flex-col sm:flex-row gap-3">
-                    <div className="relative flex-1">
-                      <LinkIcon className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="url"
-                        required
-                        value={ingestUrl}
-                        onChange={(e) => setIngestUrl(e.target.value)}
-                        placeholder="https://ched.gov.ph/scholarship-announcement..."
-                        aria-label="Scholarship announcement URL to ingest"
-                        className="w-full min-h-[42px] pl-10 pr-4 py-2 rounded-full border border-[#CBD5E1] bg-[#F8FAFC] focus:bg-white text-sm focus:outline-none focus:border-[#0A4DA2]"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={ingesting}
-                      className="min-h-[42px] px-6 py-2 rounded-full bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-60 text-white text-xs sm:text-sm font-bold cursor-pointer shrink-0"
-                    >
-                      {ingesting ? "Extracting with AI..." : "Extract & Queue Draft"}
-                    </button>
-                  </form>
-                </section>
-
                 {/* Queue Filter Bar */}
                 <div className="surface-card p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter queue status">
