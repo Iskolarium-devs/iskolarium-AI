@@ -40,3 +40,6 @@ scratch/
 prisma/dev.db
 prisma/dev.db-journal
 storage/
+
+.obsidian/
+tsconfig.tsbuildinfo
