@@ -39,6 +39,7 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const filterExpired = searchParams.get("includeExpired") !== "true";
     const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
 
     let studentProfile = null;
     const applicationByScholarship = new Map<string, { id: string; status: string }>();
@@ -67,7 +68,7 @@ export async function GET(req: Request) {
         status: "PUBLISHED",
         isArchived: false,
         ...(filterExpired && {
-          OR: [{ deadlineDate: null }, { deadlineDate: { gte: now } }],
+          OR: [{ deadlineDate: null }, { deadlineDate: { gte: startOfToday } }],
         }),
       },
       include: {

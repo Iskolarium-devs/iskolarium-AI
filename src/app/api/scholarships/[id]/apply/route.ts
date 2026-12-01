@@ -8,54 +8,103 @@ import {
   type DocumentLinkItem,
   type QuestionAnswerItem,
 } from "@/lib/gatekeeper";
+import {
+  applicationFileExists,
+  parseInternalFileUrl,
+} from "@/lib/file-storage";
+
+export const runtime = "nodejs";
 
 type Params = { params: Promise<{ id: string }> };
 
-function validateDocumentsAndAnswers(
+async function validateDocumentsAndAnswers(
+  studentId: string,
   rawDocLinks: unknown,
   rawAnswers: unknown,
   requiredDocuments: string[],
   customQuestions: string[]
-):
+): Promise<
   | {
       ok: true;
       documentLinks: DocumentLinkItem[];
       answers: QuestionAnswerItem[];
     }
-  | { ok: false; error: string } {
+  | { ok: false; error: string }
+> {
   const inputLinks = Array.isArray(rawDocLinks) ? rawDocLinks : [];
-  const linkMap = new Map<string, string>();
+  const linkMap = new Map<string, DocumentLinkItem>();
   const normalizedLinks: DocumentLinkItem[] = [];
 
   for (const entry of inputLinks) {
     if (!entry || typeof entry !== "object") continue;
-    const label =
-      typeof (entry as { label?: unknown }).label === "string"
-        ? (entry as { label: string }).label.trim()
-        : "";
-    const url =
-      typeof (entry as { url?: unknown }).url === "string"
-        ? (entry as { url: string }).url.trim()
-        : "";
-    if (!label) continue;
-    if (url && !isValidHttpsUrl(url)) {
+    const raw = entry as Partial<DocumentLinkItem>;
+    const label = typeof raw.label === "string" ? raw.label.trim() : "";
+    const url = typeof raw.url === "string" ? raw.url.trim() : "";
+    if (!label || !url) continue;
+
+    const parsedInternal = parseInternalFileUrl(url);
+    if (parsedInternal) {
+      if (parsedInternal.studentId !== studentId) {
+        return {
+          ok: false,
+          error: `Uploaded file for "${label}" does not belong to your account.`,
+        };
+      }
+      const exists = await applicationFileExists(
+        parsedInternal.studentId,
+        parsedInternal.filename
+      );
+      if (!exists) {
+        return {
+          ok: false,
+          error: `Uploaded file for "${label}" could not be found. Please re-upload it.`,
+        };
+      }
+
+      const item: DocumentLinkItem = {
+        label,
+        url,
+        storageKey: parsedInternal.storageKey,
+        fileName:
+          typeof raw.fileName === "string" && raw.fileName.trim()
+            ? raw.fileName.trim().slice(0, 120)
+            : parsedInternal.filename,
+        mimeType:
+          typeof raw.mimeType === "string" && raw.mimeType.trim()
+            ? raw.mimeType.trim()
+            : undefined,
+        sizeBytes:
+          typeof raw.sizeBytes === "number" && Number.isFinite(raw.sizeBytes)
+            ? raw.sizeBytes
+            : undefined,
+        source: "UPLOAD",
+      };
+      linkMap.set(label.toLowerCase(), item);
+      normalizedLinks.push(item);
+      continue;
+    }
+
+    if (!isValidHttpsUrl(url)) {
       return {
         ok: false,
-        error: `Document link for "${label}" must be a valid https:// URL.`,
+        error: `Document for "${label}" must be an uploaded PDF/image or a valid https:// link.`,
       };
     }
-    if (url) {
-      linkMap.set(label.toLowerCase(), url);
-      normalizedLinks.push({ label, url });
-    }
+
+    const externalItem: DocumentLinkItem = {
+      label,
+      url,
+      source: "LINK",
+    };
+    linkMap.set(label.toLowerCase(), externalItem);
+    normalizedLinks.push(externalItem);
   }
 
   for (const reqDoc of requiredDocuments) {
-    const matchedUrl = linkMap.get(reqDoc.toLowerCase());
-    if (!matchedUrl || !isValidHttpsUrl(matchedUrl)) {
+    if (!linkMap.has(reqDoc.toLowerCase())) {
       return {
         ok: false,
-        error: `Please provide a valid https:// link for "${reqDoc}".`,
+        error: `Please upload a file or provide a valid https:// link for "${reqDoc}".`,
       };
     }
   }
@@ -204,7 +253,8 @@ export async function POST(req: Request, { params }: Params) {
     const requiredDocuments = parseJsonStringArray(scholarship.requiredDocuments);
     const customQuestions = parseJsonStringArray(scholarship.customQuestions);
 
-    const validated = validateDocumentsAndAnswers(
+    const validated = await validateDocumentsAndAnswers(
+      user.id,
       body?.documentLinks,
       body?.answers,
       requiredDocuments,
@@ -244,7 +294,6 @@ export async function POST(req: Request, { params }: Params) {
         },
       });
 
-      // Keep student's Saved & Applied Tracker in sync
       await tx.applicationTracker.upsert({
         where: {
           userId_scholarshipId: {
@@ -336,11 +385,11 @@ export async function PATCH(req: Request, { params }: Params) {
     const requiredDocuments = parseJsonStringArray(existing.scholarship.requiredDocuments);
     const customQuestions = parseJsonStringArray(existing.scholarship.customQuestions);
 
-    // If answers weren't edited during revision, preserve existing answers
     const rawAnswers =
       body?.answers !== undefined ? body.answers : existing.answersJson;
 
-    const validated = validateDocumentsAndAnswers(
+    const validated = await validateDocumentsAndAnswers(
+      user.id,
       body?.documentLinks,
       rawAnswers,
       requiredDocuments,

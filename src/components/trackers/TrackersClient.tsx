@@ -3,6 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { isValidDocumentUrl } from "@/lib/gatekeeper";
+import {
+  formatFileSize,
+  uploadApplicationDocument,
+  type UploadedDocMeta,
+} from "@/lib/client-upload";
 import {
   ChalkboardIcon,
   ExamIcon,
@@ -198,6 +204,8 @@ export function TrackersClient() {
   const [loading, setLoading] = useState(true);
   const [newItemTitle, setNewItemTitle] = useState<{ [trackerId: string]: string }>({});
   const [revisionDocs, setRevisionDocs] = useState<Record<string, Record<string, string>>>({});
+  const [revisionUploadedMeta, setRevisionUploadedMeta] = useState<Record<string, Record<string, UploadedDocMeta>>>({});
+  const [revisionUploading, setRevisionUploading] = useState<Record<string, boolean>>({});
   const [revisionAnswers, setRevisionAnswers] = useState<Record<string, Record<string, string>>>({});
   const [resubmittingId, setResubmittingId] = useState<string | null>(null);
   const [revisionError, setRevisionError] = useState<Record<string, string>>({});
@@ -331,19 +339,32 @@ export function TrackersClient() {
 
     for (const label of labels) {
       const url = (docEntries[label] || "").trim();
-      if (!url || !isValidHttpsUrl(url)) {
+      if (!url || !isValidDocumentUrl(url)) {
         setRevisionError((prev) => ({
           ...prev,
-          [scholarshipId]: `Please enter a valid https:// cloud link for "${label}".`,
+          [scholarshipId]: `Please upload a file or enter a valid https:// link for "${label}".`,
         }));
         return;
       }
     }
 
-    const documentLinks = labels.map((label) => ({
-      label,
-      url: (docEntries[label] || "").trim(),
-    }));
+    const metaMap = revisionUploadedMeta[scholarshipId] || {};
+    const documentLinks = labels.map((label) => {
+      const url = (docEntries[label] || "").trim();
+      const meta = metaMap[label];
+      if (meta && meta.url === url) {
+        return {
+          label,
+          url: meta.url,
+          storageKey: meta.storageKey,
+          fileName: meta.fileName,
+          mimeType: meta.mimeType,
+          sizeBytes: meta.sizeBytes,
+          source: "UPLOAD" as const,
+        };
+      }
+      return { label, url };
+    });
 
     const answerEntries = revisionAnswers[scholarshipId] || {};
     const customQuestions = parseStringArray(tracker.scholarship.customQuestions);
@@ -595,7 +616,7 @@ export function TrackersClient() {
                         Update Document Links &amp; Resubmit
                       </h3>
                       <p className="text-xs text-[#92400E]">
-                        Set Google Drive access to &apos;Anyone with the link can view&apos; before pasting corrected URLs below.
+                        Upload updated PDF, JPG, PNG, or WebP files (max 5 MB each) or paste valid https:// links below.
                       </p>
                     </div>
 
@@ -634,6 +655,55 @@ export function TrackersClient() {
                               }
                               className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#FCD34D] bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#D97706]"
                             />
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <input
+                                type="file"
+                                accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                                disabled={Boolean(revisionUploading[`${t.scholarshipId}:${label}`])}
+                                onChange={async (e) => {
+                                  const f = e.target.files?.[0];
+                                  e.currentTarget.value = "";
+                                  if (!f) return;
+                                  const key = `${t.scholarshipId}:${label}`;
+                                  setRevisionError((prev) => ({ ...prev, [t.scholarshipId]: "" }));
+                                  setRevisionUploading((prev) => ({ ...prev, [key]: true }));
+                                  try {
+                                    const uploaded = await uploadApplicationDocument(f);
+                                    setRevisionUploadedMeta((prev) => ({
+                                      ...prev,
+                                      [t.scholarshipId]: {
+                                        ...(prev[t.scholarshipId] || {}),
+                                        [label]: uploaded,
+                                      },
+                                    }));
+                                    setRevisionDocs((prev) => ({
+                                      ...prev,
+                                      [t.scholarshipId]: {
+                                        ...(prev[t.scholarshipId] || {}),
+                                        [label]: uploaded.url,
+                                      },
+                                    }));
+                                  } catch (err) {
+                                    setRevisionError((prev) => ({
+                                      ...prev,
+                                      [t.scholarshipId]:
+                                        err instanceof Error ? err.message : "Upload failed.",
+                                    }));
+                                  } finally {
+                                    setRevisionUploading((prev) => ({ ...prev, [key]: false }));
+                                  }
+                                }}
+                                className="block text-[11px] text-[#475569] file:mr-2 file:py-1.5 file:px-3 file:rounded-full file:border file:border-[#FCD34D] file:bg-white file:text-[11px] file:font-semibold file:text-[#92400E] hover:file:bg-[#FEF3C7] cursor-pointer"
+                              />
+                              {revisionUploadedMeta[t.scholarshipId]?.[label] && (
+                                <span className="text-[11px] font-semibold text-[#15803D]">
+                                  Uploaded: {revisionUploadedMeta[t.scholarshipId][label].fileName}
+                                  {revisionUploadedMeta[t.scholarshipId][label].sizeBytes
+                                    ? ` (${formatFileSize(revisionUploadedMeta[t.scholarshipId][label].sizeBytes)})`
+                                    : ""}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         );
                       })}

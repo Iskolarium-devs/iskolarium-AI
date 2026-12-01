@@ -3,6 +3,11 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  formatFileSize,
+  uploadApplicationDocument,
+  type UploadedDocMeta,
+} from "@/lib/client-upload";
+import {
   CheckIcon,
   ShieldCheckIcon,
   GraduationCapIcon,
@@ -57,6 +62,12 @@ function isValidHttps(raw: string): boolean {
   }
 }
 
+function isInternalFileUrl(raw: string): boolean {
+  return /^\/api\/files\/applications\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/.test(
+    raw.trim()
+  );
+}
+
 export function DirectApplyModal({
   open,
   scholarship,
@@ -72,6 +83,10 @@ export function DirectApplyModal({
   const customQuestions = normalizeStringList(scholarship.customQuestions);
 
   const [docValues, setDocValues] = useState<Record<string, string>>({});
+  const [uploadedMeta, setUploadedMeta] = useState<Record<string, UploadedDocMeta>>({});
+  const [uploadingDoc, setUploadingDoc] = useState<Record<string, boolean>>({});
+  const [docUploadErrors, setDocUploadErrors] = useState<Record<string, string>>({});
+  const [linkModeDocs, setLinkModeDocs] = useState<Record<string, boolean>>({});
   const [answerValues, setAnswerValues] = useState<Record<string, string>>({});
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -84,6 +99,10 @@ export function DirectApplyModal({
 
     if (open && !dialog.open) {
       setDocValues({});
+      setUploadedMeta({});
+      setUploadingDoc({});
+      setDocUploadErrors({});
+      setLinkModeDocs({});
       setAnswerValues({});
       setTouchedFields({});
       setSubmitError(null);
@@ -128,11 +147,43 @@ export function DirectApplyModal({
     };
   }, [open]);
 
+  const handleFileChange = async (docLabel: string, file: File | null) => {
+    if (!file) return;
+    setDocUploadErrors((prev) => ({ ...prev, [docLabel]: "" }));
+    setSubmitError(null);
+    setUploadingDoc((prev) => ({ ...prev, [docLabel]: true }));
+    try {
+      const meta = await uploadApplicationDocument(file);
+      setUploadedMeta((prev) => ({ ...prev, [docLabel]: meta }));
+      setDocValues((prev) => ({ ...prev, [docLabel]: meta.url }));
+      setTouchedFields((prev) => ({ ...prev, [`doc:${docLabel}`]: true }));
+    } catch (err) {
+      setDocUploadErrors((prev) => ({
+        ...prev,
+        [docLabel]:
+          err instanceof Error ? err.message : "Failed to upload document.",
+      }));
+    } finally {
+      setUploadingDoc((prev) => ({ ...prev, [docLabel]: false }));
+    }
+  };
+
+  const clearUploadedDoc = (docLabel: string) => {
+    setUploadedMeta((prev) => {
+      const copy = { ...prev };
+      delete copy[docLabel];
+      return copy;
+    });
+    setDocValues((prev) => ({ ...prev, [docLabel]: "" }));
+    setDocUploadErrors((prev) => ({ ...prev, [docLabel]: "" }));
+  };
+
   const validateDocError = (label: string, val: string): string | null => {
+    if (docUploadErrors[label]) return docUploadErrors[label];
     const trimmed = val.trim();
-    if (!trimmed) return `Enter your ${label} cloud link.`;
-    if (!isValidHttps(trimmed)) {
-      return "Link must start with https:// (e.g. https://drive.google.com/...).";
+    if (!trimmed) return `Upload a PDF/image or enter an https:// link for ${label}.`;
+    if (!isInternalFileUrl(trimmed) && !isValidHttps(trimmed)) {
+      return "Upload a PDF/JPG/PNG/WebP file or paste a valid https:// link.";
     }
     return null;
   };
@@ -158,7 +209,7 @@ export function DirectApplyModal({
           `[data-doc-index="${i}"]`
         );
         el?.focus();
-        setSubmitError("Please fix the highlighted cloud document link(s) before submitting.");
+        setSubmitError("Please upload all required documents or fix highlighted entries before submitting.");
         return;
       }
     }
@@ -177,10 +228,22 @@ export function DirectApplyModal({
 
     setSubmitting(true);
     try {
-      const documentLinks = requiredDocs.map((label) => ({
-        label,
-        url: (docValues[label] || "").trim(),
-      }));
+      const documentLinks = requiredDocs.map((label) => {
+        const url = (docValues[label] || "").trim();
+        const meta = uploadedMeta[label];
+        if (meta && meta.url === url) {
+          return {
+            label,
+            url: meta.url,
+            storageKey: meta.storageKey,
+            fileName: meta.fileName,
+            mimeType: meta.mimeType,
+            sizeBytes: meta.sizeBytes,
+            source: "UPLOAD" as const,
+          };
+        }
+        return { label, url, source: "LINK" as const };
+      });
       const answers = customQuestions.map((question) => ({
         question,
         answer: (answerValues[question] || "").trim(),
@@ -268,7 +331,7 @@ export function DirectApplyModal({
                   Application Submitted Directly
                 </h2>
                 <p className="text-xs sm:text-sm text-[#166534] leading-relaxed">
-                  Your structured profile, cloud document links, and screening responses have been sent to{" "}
+                  Your structured profile, uploaded documents, and screening responses have been sent to {" "}
                   <strong>{scholarship.provider}</strong> for Gatekeeper ATS review.
                 </p>
               </div>
@@ -370,18 +433,18 @@ export function DirectApplyModal({
               )}
             </section>
 
-            {/* Cloud Document Links Section */}
+            {/* Required Documents Upload / Link Section */}
             <section className="space-y-4">
               <div className="p-3.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs text-[#0A4DA2] leading-relaxed">
                 <strong className="font-bold block mb-0.5">
-                  Cloud Document Verification Tip
+                  Direct Document Upload (PDF, JPG, PNG, WebP · Max 5 MB each)
                 </strong>
-                Set Google Drive access to &apos;Anyone with the link can view&apos; (or use a public OneDrive view link) so evaluators can inspect your documents without permission errors.
+                Upload clear scans or photos of each requirement directly. WebP images are automatically prepared in JPEG format for committee PDF packets.
               </div>
 
               {requiredDocs.length === 0 ? (
                 <p className="text-xs text-[#475569] bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4">
-                  No cloud document links are required for this grant. Confirm your academic summary above and answer any screening questions below.
+                  No document uploads are required for this grant. Confirm your academic summary above and answer any screening questions below.
                 </p>
               ) : (
                 <div className="space-y-4">
@@ -391,53 +454,127 @@ export function DirectApplyModal({
                     const errorId = `apply-doc-err-${scholarship.id}-${index}`;
                     const hintId = `apply-doc-hint-${scholarship.id}-${index}`;
                     const value = docValues[docLabel] || "";
+                    const meta = uploadedMeta[docLabel];
+                    const isUploading = Boolean(uploadingDoc[docLabel]);
+                    const useLinkFallback = Boolean(linkModeDocs[docLabel]);
                     const touched = Boolean(touchedFields[fieldKey]);
                     const errMsg = touched ? validateDocError(docLabel, value) : null;
 
                     return (
                       <div key={docLabel} className="space-y-1.5">
-                        <label
-                          htmlFor={inputId}
-                          className="block text-xs font-bold text-[#0F172A]"
-                        >
-                          {docLabel} <span className="text-[#E8453C]" aria-hidden="true">*</span>
-                        </label>
-                        <p id={hintId} className="text-[11px] text-[#64748B]">
-                          Paste an https:// Google Drive or OneDrive view link.
-                        </p>
-                        <input
-                          id={inputId}
-                          name={fieldKey}
-                          data-doc-index={index}
-                          type="url"
-                          required
-                          autoFocus={index === 0}
-                          autoCorrect="off"
-                          autoCapitalize="none"
-                          spellCheck={false}
-                          placeholder="https://drive.google.com/file/d/..."
-                          value={value}
-                          aria-invalid={errMsg ? "true" : "false"}
-                          aria-describedby={errMsg ? `${hintId} ${errorId}` : hintId}
-                          onChange={(e) => {
-                            const nextVal = e.target.value;
-                            setDocValues((prev) => ({ ...prev, [docLabel]: nextVal }));
-                            if (submitError) setSubmitError(null);
-                          }}
-                          onBlur={() =>
-                            setTouchedFields((prev) => ({ ...prev, [fieldKey]: true }))
-                          }
-                          className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0A4DA2] ${
-                            errMsg
-                              ? "border-[#E8453C] bg-[#FEF2F2]"
-                              : "border-[#CBD5E1] bg-white"
-                          }`}
-                        />
-                        {errMsg && (
-                          <p
-                            id={errorId}
-                            className="text-xs font-semibold text-[#B91C1C]"
+                        <div className="flex items-center justify-between gap-2">
+                          <label
+                            htmlFor={inputId}
+                            className="block text-xs font-bold text-[#0F172A]"
                           >
+                            {docLabel}{" "}
+                            <span className="text-[#E8453C]" aria-hidden="true">
+                              *
+                            </span>
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              clearUploadedDoc(docLabel);
+                              setLinkModeDocs((prev) => ({
+                                ...prev,
+                                [docLabel]: !prev[docLabel],
+                              }));
+                            }}
+                            className="text-[11px] font-semibold text-[#0A4DA2] hover:underline cursor-pointer"
+                          >
+                            {useLinkFallback ? "Upload file instead" : "Use https:// link"}
+                          </button>
+                        </div>
+
+                        {useLinkFallback ? (
+                          <>
+                            <p id={hintId} className="text-[11px] text-[#64748B]">
+                              Paste an https:// Google Drive or OneDrive view link.
+                            </p>
+                            <input
+                              id={inputId}
+                              name={fieldKey}
+                              data-doc-index={index}
+                              type="url"
+                              autoCorrect="off"
+                              autoCapitalize="none"
+                              spellCheck={false}
+                              placeholder="https://drive.google.com/file/d/..."
+                              value={value ?? ""}
+                              aria-invalid={errMsg ? "true" : "false"}
+                              aria-describedby={errMsg ? `${hintId} ${errorId}` : hintId}
+                              onChange={(e) => {
+                                const nextVal = e.target.value;
+                                setDocValues((prev) => ({ ...prev, [docLabel]: nextVal }));
+                                if (submitError) setSubmitError(null);
+                              }}
+                              onBlur={() =>
+                                setTouchedFields((prev) => ({ ...prev, [fieldKey]: true }))
+                              }
+                              className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0A4DA2] ${
+                                errMsg
+                                  ? "border-[#E8453C] bg-[#FEF2F2]"
+                                  : "border-[#CBD5E1] bg-white"
+                              }`}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <p id={hintId} className="text-[11px] text-[#64748B]">
+                              Accepted formats: PDF, JPG, PNG, WebP (up to 5 MB).
+                            </p>
+                            {meta && isInternalFileUrl(value) ? (
+                              <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#86EFAC] bg-[#F0FDF4]">
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-[#166534] truncate">
+                                    {meta.fileName}
+                                  </p>
+                                  <p className="text-[11px] text-[#15803D]">
+                                    {meta.mimeType}
+                                    {meta.sizeBytes ? ` · ${formatFileSize(meta.sizeBytes)}` : ""}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => clearUploadedDoc(docLabel)}
+                                  className="px-3 py-1.5 rounded-full bg-white border border-[#86EFAC] text-[11px] font-semibold text-[#166534] hover:bg-[#DCFCE7] cursor-pointer shrink-0"
+                                >
+                                  Replace
+                                </button>
+                              </div>
+                            ) : (
+                              <input
+                                id={inputId}
+                                name={fieldKey}
+                                data-doc-index={index}
+                                type="file"
+                                accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                                disabled={isUploading}
+                                aria-invalid={errMsg ? "true" : "false"}
+                                aria-describedby={errMsg ? `${hintId} ${errorId}` : hintId}
+                                onChange={(e) => {
+                                  const selected = e.target.files?.[0] || null;
+                                  void handleFileChange(docLabel, selected);
+                                  e.currentTarget.value = "";
+                                }}
+                                className={`block w-full text-xs text-[#475569] file:mr-3 file:py-2 file:px-4 file:rounded-full file:border file:border-[#CBD5E1] file:text-xs file:font-semibold file:bg-[#F8FAFC] file:text-[#0F172A] hover:file:border-[#0A4DA2] hover:file:text-[#0A4DA2] file:cursor-pointer rounded-xl border p-2 ${
+                                  errMsg
+                                    ? "border-[#E8453C] bg-[#FEF2F2]"
+                                    : "border-[#CBD5E1] bg-white"
+                                }`}
+                              />
+                            )}
+                            {isUploading && (
+                              <p className="text-[11px] font-semibold text-[#0A4DA2]">
+                                Uploading {docLabel}...
+                              </p>
+                            )}
+                          </>
+                        )}
+
+                        {errMsg && (
+                          <p id={errorId} className="text-xs font-semibold text-[#B91C1C]">
                             {errMsg}
                           </p>
                         )}
@@ -479,7 +616,7 @@ export function DirectApplyModal({
                         required
                         maxLength={1000}
                         placeholder="Write a concise, clear answer..."
-                        value={value}
+                        value={value ?? ""}
                         aria-invalid={errMsg ? "true" : "false"}
                         aria-describedby={errMsg ? errorId : undefined}
                         onChange={(e) => {
@@ -527,10 +664,14 @@ export function DirectApplyModal({
               </button>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || Object.values(uploadingDoc).some(Boolean)}
                 className="min-h-[44px] px-6 py-2.5 text-xs sm:text-sm font-bold rounded-full bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-60 text-white transition-colors cursor-pointer"
               >
-                {submitting ? "Submitting Application..." : "Submit Direct Application"}
+                {Object.values(uploadingDoc).some(Boolean)
+                  ? "Uploading Files..."
+                  : submitting
+                    ? "Submitting Application..."
+                    : "Submit Direct Application"}
               </button>
             </div>
           </form>

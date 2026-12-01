@@ -192,7 +192,11 @@ export async function PATCH(req: Request, { params }: Params) {
       if (!body.deadlineDate) {
         updateData.deadlineDate = null;
       } else {
-        const parsed = new Date(body.deadlineDate);
+        const rawDate = String(body.deadlineDate).trim();
+        const normalizedInput = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+          ? `${rawDate}T23:59:59.999Z`
+          : rawDate;
+        const parsed = new Date(normalizedInput);
         if (Number.isNaN(parsed.getTime())) {
           return NextResponse.json(
             { error: "Invalid deadline date." },

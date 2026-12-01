@@ -15,16 +15,23 @@ function escapeCsvCell(raw: unknown): string {
   return `"${str.replace(/"/g, '""')}"`;
 }
 
-function formatDocumentLinks(raw: unknown): string {
+function toAbsoluteUrl(rawUrl: string, origin: string): string {
+  if (rawUrl.startsWith("/")) {
+    return `${origin}${rawUrl}`;
+  }
+  return rawUrl;
+}
+
+function formatDocumentLinks(raw: unknown, origin: string): string {
   if (!Array.isArray(raw)) return "";
   return (raw as DocumentLinkItem[])
     .filter((d) => d && typeof d.url === "string")
-    .map((d) => `${d.label || "Document"}: ${d.url}`)
+    .map((d) => `${d.label || "Document"}: ${toAbsoluteUrl(d.url, origin)}`)
     .join(" | ");
 }
 
 // GET /api/provider/scholarships/[id]/applications/export
-export async function GET(_req: Request, { params }: Params) {
+export async function GET(req: Request, { params }: Params) {
   try {
     const sessionUser = await getCurrentUser();
     if (!sessionUser || sessionUser.role !== "PROVIDER") {
@@ -50,6 +57,10 @@ export async function GET(_req: Request, { params }: Params) {
         { status: 403 }
       );
     }
+
+    const origin =
+      process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ||
+      new URL(req.url).origin;
 
     const applications = await prisma.application.findMany({
       where: { scholarshipId: id },
@@ -90,7 +101,8 @@ export async function GET(_req: Request, { params }: Params) {
       "Residency",
       "Match %",
       "Status",
-      "Document Links",
+      "Combined PDF Packet",
+      "Documents",
       "Feedback Sent",
       "Internal Notes",
     ];
@@ -100,7 +112,8 @@ export async function GET(_req: Request, { params }: Params) {
     applications.forEach((app, index) => {
       const profile = app.student.studentProfile;
       const gateNotes = parseJsonStringArray(app.gateFailureReasons).join("; ");
-      const docLinks = formatDocumentLinks(app.documentLinksJson);
+      const docLinks = formatDocumentLinks(app.documentLinksJson, origin);
+      const packetUrl = `${origin}/api/provider/applications/${app.id}/packet`;
 
       const row = [
         index + 1,
@@ -115,6 +128,7 @@ export async function GET(_req: Request, { params }: Params) {
         profile?.city || "",
         `${app.matchScoreSnapshot}%`,
         app.status,
+        packetUrl,
         docLinks,
         app.feedbackComment || "",
         app.internalNotes || "",

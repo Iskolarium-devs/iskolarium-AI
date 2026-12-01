@@ -24,6 +24,11 @@ export interface CriteriaSnapshot {
 export interface DocumentLinkItem {
   label: string;
   url: string;
+  storageKey?: string;
+  fileName?: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  source?: "UPLOAD" | "LINK";
 }
 
 export interface QuestionAnswerItem {
@@ -241,6 +246,16 @@ export function isValidHttpsUrl(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function isInternalApplicationFileUrl(raw: string): boolean {
+  return /^\/api\/files\/applications\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/.test(
+    raw.trim()
+  );
+}
+
+export function isValidDocumentUrl(raw: string): boolean {
+  return isValidHttpsUrl(raw) || isInternalApplicationFileUrl(raw);
 }
 
 export function parseJsonStringArray(value: unknown): string[] {
