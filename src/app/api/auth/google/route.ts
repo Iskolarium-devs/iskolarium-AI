@@ -2,6 +2,23 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { signToken, TOKEN_COOKIE_NAME } from "@/lib/auth";
 
+export async function GET(req: Request) {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const origin = new URL(req.url).origin;
+  if (!clientId) {
+    return NextResponse.redirect(`${origin}/login?error=google_not_configured`);
+  }
+  const redirectUri = `${origin}/api/auth/google/callback`;
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "openid email profile",
+    prompt: "select_account",
+  });
+  return NextResponse.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+}
+
 export async function POST(req: Request) {
   try {
     const { credential, userInfo } = await req.json();
@@ -60,6 +77,7 @@ export async function POST(req: Request) {
           name: name || email.split("@")[0],
           email,
           passwordHash: "oauth_google_authenticated",
+          emailVerified: true,
           role: "STUDENT", // Strictly Student
           status: "ACTIVE",
         },

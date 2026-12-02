@@ -67,7 +67,9 @@ export function GroupsClient() {
     fetchGroups();
   }, [fetchGroups]);
 
-  const ownGroups = groups.filter((g) => g.myRole !== null || (user?.id && g.creatorId === user.id) || (isProvider && g.isOfficialProvider));
+  const ownGroups = isProvider
+    ? groups.filter((g) => (user?.id && g.creatorId === user.id) || g.myRole === "ADMIN")
+    : groups.filter((g) => g.myRole !== null || (user?.id && g.creatorId === user.id));
   const myGroups = isProvider ? [] : ownGroups;
   const discoverGroups = isProvider ? ownGroups : groups.filter((g) => g.myRole === null && !g.isPrivate);
 
@@ -156,7 +158,7 @@ export function GroupsClient() {
               />
             </div>
             <div className="flex gap-2 flex-wrap">
-              {CATEGORIES.map((cat) => (
+              {!isProvider && CATEGORIES.map((cat) => (
                 <button
                   key={cat}
                   type="button"
@@ -214,7 +216,7 @@ export function GroupsClient() {
               ) : (
                 <div className="space-y-3">
                   {discoverGroups.filter(filterGroup).map((g) => (
-                    <GroupCard key={g.id} group={g} onCopyLink={copyInviteLink} isJoined={false} />
+                    <GroupCard key={g.id} group={g} onCopyLink={copyInviteLink} isJoined={isProvider} isProvider={isProvider} />
                   ))}
                 </div>
               )}
@@ -407,10 +409,12 @@ function GroupCard({
   group,
   onCopyLink,
   isJoined,
+  isProvider,
 }: {
   group: Group;
   onCopyLink: (code: string) => void;
   isJoined: boolean;
+  isProvider?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
 

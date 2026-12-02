@@ -53,7 +53,8 @@ interface GroupSummary {
   myRole: "ADMIN" | "MEMBER" | null;
 }
 
-type SmartFilter = "ALL" | "HIGH_MATCH" | "CLOSING_SOON" | "LGU" | "CHED_DOST";
+type SmartFilter = "ALL" | "HIGH_MATCH" | "CLOSING_SOON" | "LGU" | "CHED_DOST" | "SCHOOL";
+type BenefitFilter = "ALL" | "CASH_ALLOWANCE" | "TUITION_DISCOUNT" | "BOTH";
 
 function getDaysUntil(deadlineDate: string | null): number | null {
   if (!deadlineDate) return null;
@@ -70,6 +71,7 @@ export function HomeClient() {
   const [filterExpired, setFilterExpired] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIncomeFilter, setSelectedIncomeFilter] = useState<string>("ALL");
+  const [benefitFilter, setBenefitFilter] = useState<BenefitFilter>("ALL");
   const [smartFilter, setSmartFilter] = useState<SmartFilter>("ALL");
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [highMatchOnly, setHighMatchOnly] = useState(false);
@@ -317,6 +319,82 @@ export function HomeClient() {
       .slice(0, 3);
   }, [scholarships]);
 
+  const sponsoredSpotlights = useMemo(() => {
+    const nowMs = Date.now();
+    return scholarships.filter((item) => {
+      if (!item.isSponsored) return false;
+      if (item.sponsoredUntil && new Date(item.sponsoredUntil).getTime() < nowMs) return false;
+      return true;
+    });
+  }, [scholarships]);
+
+  const renderSponsoredSpotlight = () => {
+    if (sponsoredSpotlights.length === 0) return null;
+    return (
+      <section aria-label="Featured Partner Scholarships" className="mb-6 space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#B45309]">
+            <span className="w-2 h-2 rounded-full bg-[#F59E0B]" />
+            Featured Partner Spotlight
+          </span>
+          <span className="text-[11px] font-medium text-[#64748B]">Sponsored</span>
+        </div>
+        <div className="grid grid-cols-1 gap-3">
+          {sponsoredSpotlights.slice(0, 2).map((ad) => (
+            <div
+              key={`ad-${ad.id}`}
+              className="rounded-2xl border border-[#FDE68A] bg-gradient-to-r from-[#FFFBEB] via-white to-[#EFF6FF] p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#FCD34D] text-[10px] font-bold uppercase tracking-wide">
+                    Sponsored
+                  </span>
+                  <span className="text-xs font-semibold text-[#0A4DA2] truncate">{ad.provider}</span>
+                  {ad.awardAmount && (
+                    <span className="text-xs font-bold text-[#0F172A]">· {ad.awardAmount}</span>
+                  )}
+                </div>
+                <h3 className="text-sm sm:text-base font-bold text-[#0F172A] truncate">{ad.title}</h3>
+                <p className="text-xs text-[#475569] line-clamp-2">
+                  {ad.sponsorTagline || ad.description}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleSaveAndTrack(ad.id)}
+                  disabled={savingTrackerId === ad.id}
+                  className="px-3.5 py-2 rounded-full border border-[#CBD5E1] bg-white hover:border-[#0A4DA2] text-[#0F172A] text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  {savedSuccessId === ad.id ? "Saved" : "Save & Track"}
+                </button>
+                {ad.applicationMode === "DIRECT_IN_APP" ? (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenDirectApply(ad)}
+                    className="px-4 py-2 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Apply Now
+                  </button>
+                ) : (
+                  <a
+                    href={ad.applicationLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-xs font-semibold transition-colors"
+                  >
+                    Learn More
+                  </a>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  };
+
   // Feed filtering & sorting
   const displayedList = useMemo(() => {
     const filtered = scholarships.filter((s) => {
@@ -343,6 +421,13 @@ export function HomeClient() {
         return false;
       }
 
+      if (benefitFilter !== "ALL") {
+        const bt = (s.benefitType || "BOTH").toUpperCase();
+        if (benefitFilter === "CASH_ALLOWANCE" && bt !== "CASH_ALLOWANCE" && bt !== "BOTH") return false;
+        if (benefitFilter === "TUITION_DISCOUNT" && bt !== "TUITION_DISCOUNT" && bt !== "BOTH") return false;
+        if (benefitFilter === "BOTH" && bt !== "BOTH") return false;
+      }
+
       if (smartFilter === "HIGH_MATCH" && hasProfile) {
         if ((s.matchScore ?? 0) < 90) return false;
       } else if (smartFilter === "CLOSING_SOON") {
@@ -365,6 +450,10 @@ export function HomeClient() {
       } else if (smartFilter === "CHED_DOST") {
         const text = `${s.provider} ${s.title}`.toLowerCase();
         if (!text.includes("ched") && !text.includes("dost")) return false;
+      } else if (smartFilter === "SCHOOL") {
+        const text = `${s.provider} ${s.title} ${s.schoolName ?? ""}`.toLowerCase();
+        const isSchool = s.institutionType === "SCHOOL" || Boolean(s.schoolName) || text.includes("university") || text.includes("college") || text.includes("state u");
+        if (!isSchool) return false;
       }
 
       if (searchQuery.trim() !== "") {
@@ -375,7 +464,8 @@ export function HomeClient() {
         const matchesCriteria =
           (s.criteria?.targetProgram?.toLowerCase().includes(query) ?? false) ||
           (s.criteria?.targetUniversity?.toLowerCase().includes(query) ?? false) ||
-          (s.criteria?.targetCity?.toLowerCase().includes(query) ?? false);
+          (s.criteria?.targetCity?.toLowerCase().includes(query) ?? false) ||
+          (s.schoolName?.toLowerCase().includes(query) ?? false);
 
         if (!matchesTitle && !matchesProvider && !matchesDesc && !matchesCriteria) {
           return false;
@@ -438,6 +528,7 @@ export function HomeClient() {
     hasProfile,
     searchQuery,
     selectedIncomeFilter,
+    benefitFilter,
     smartFilter,
     highMatchOnly,
     closingSoonOnly,
@@ -449,10 +540,12 @@ export function HomeClient() {
     { id: "ALL", label: hasProfile ? "All Matches" : "All Grants" },
     { id: "LGU", label: "Local / LGU" },
     { id: "CHED_DOST", label: "CHED & DOST" },
+    { id: "SCHOOL", label: "School Grants" },
   ];
 
   const activeAdvancedCount =
     (selectedIncomeFilter !== "ALL" ? 1 : 0) +
+    (benefitFilter !== "ALL" ? 1 : 0) +
     (filterMatchedOnly ? 1 : 0) +
     (highMatchOnly ? 1 : 0) +
     (closingSoonOnly ? 1 : 0) +
@@ -461,6 +554,7 @@ export function HomeClient() {
 
   const resetAdvancedFilters = () => {
     setSelectedIncomeFilter("ALL");
+    setBenefitFilter("ALL");
     setFilterMatchedOnly(false);
     setHighMatchOnly(false);
     setClosingSoonOnly(false);
@@ -677,6 +771,35 @@ export function HomeClient() {
                 </div>
               </div>
             )}
+
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                Benefit Type
+              </span>
+              <div className="inline-flex flex-wrap p-0.5 rounded-full bg-[#F1F5F9] border border-[#E2E8F0]">
+                {(
+                  [
+                    { id: "ALL", label: "All" },
+                    { id: "CASH_ALLOWANCE", label: "Cash / Stipend" },
+                    { id: "TUITION_DISCOUNT", label: "Tuition Discount" },
+                    { id: "BOTH", label: "Full / Both" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setBenefitFilter(opt.id)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                      benefitFilter === opt.id
+                        ? "bg-white text-[#0A4DA2] shadow-xs"
+                        : "text-[#64748B] hover:text-[#0F172A]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="space-y-1.5">
               <label
@@ -1004,7 +1127,7 @@ export function HomeClient() {
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch auto-rows-fr">
+                <>{renderSponsoredSpotlight()}<div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch auto-rows-fr">
                   {displayedList.map((item) => (
                     <ScholarshipCard
                       key={item.id}
@@ -1018,7 +1141,7 @@ export function HomeClient() {
                       studentProfile={profile}
                     />
                   ))}
-                </div>
+                </div></>
               )}
             </div>
 
@@ -1239,7 +1362,7 @@ export function HomeClient() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch auto-rows-fr">
+            <>{renderSponsoredSpotlight()}<div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch auto-rows-fr">
               {displayedList.map((item) => (
                 <ScholarshipCard
                   key={item.id}
@@ -1251,7 +1374,7 @@ export function HomeClient() {
                   onDirectApply={handleOpenDirectApply}
                 />
               ))}
-            </div>
+            </div></>
           )}
         </section>
       )}

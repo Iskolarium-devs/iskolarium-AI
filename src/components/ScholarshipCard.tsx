@@ -26,6 +26,12 @@ export interface Criteria {
 }
 
 export interface ScholarshipItem {
+  benefitType?: string | null;
+  institutionType?: string | null;
+  schoolName?: string | null;
+  isSponsored?: boolean;
+  sponsoredUntil?: string | null;
+  sponsorTagline?: string | null;
   id: string;
   title: string;
   provider: string;
@@ -343,6 +349,28 @@ export function ScholarshipCard({
               <span className="text-xs sm:text-sm font-bold text-[#0F172A] block truncate">
                 {item.awardAmount || "Full Tuition / Academic Allowance"}
               </span>
+              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                {item.benefitType === "CASH_ALLOWANCE" && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0] text-[10px] font-semibold">
+                    Cash / Stipend
+                  </span>
+                )}
+                {item.benefitType === "TUITION_DISCOUNT" && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] text-[10px] font-semibold">
+                    Tuition Discount
+                  </span>
+                )}
+                {item.benefitType === "BOTH" && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE] text-[10px] font-semibold">
+                    Cash + Tuition
+                  </span>
+                )}
+                {(item.institutionType === "SCHOOL" || item.schoolName) && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#F5F3FF] text-[#6D28D9] border border-[#DDD6FE] text-[10px] font-semibold truncate max-w-[180px]">
+                    {item.schoolName || "School Grant"}
+                  </span>
+                )}
+              </div>
             </div>
             <div className="w-8 h-8 rounded-full bg-white border border-[#E2E8F0] flex items-center justify-center text-[#0A4DA2] shrink-0">
               <GraduationCapIcon className="w-4 h-4 text-current" />

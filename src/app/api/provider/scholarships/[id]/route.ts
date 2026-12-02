@@ -170,6 +170,45 @@ export async function PATCH(req: Request, { params }: Params) {
       updateData.applicationLink = link;
     }
 
+    if (body.benefitType !== undefined) {
+      const bt = String(body.benefitType).trim().toUpperCase();
+      if (["CASH_ALLOWANCE", "TUITION_DISCOUNT", "BOTH"].includes(bt)) {
+        updateData.benefitType = bt;
+      }
+    }
+    if (body.institutionType !== undefined) {
+      const it = String(body.institutionType).trim().toUpperCase();
+      if (["SCHOOL", "GOVERNMENT", "NGO", "CORPORATE", "GENERAL"].includes(it)) {
+        updateData.institutionType = it;
+      }
+    }
+    if (body.isSponsored !== undefined) {
+      updateData.isSponsored = isVerified ? Boolean(body.isSponsored) : false;
+    }
+    if (body.sponsorTagline !== undefined) {
+      updateData.sponsorTagline =
+        typeof body.sponsorTagline === "string" && body.sponsorTagline.trim()
+          ? body.sponsorTagline.trim().slice(0, 140)
+          : null;
+    }
+    if (body.sponsoredUntil !== undefined) {
+      if (!body.sponsoredUntil) {
+        updateData.sponsoredUntil = null;
+      } else {
+        const rawUntil = String(body.sponsoredUntil).trim();
+        const parsedUntil = new Date(/^\d{4}-\d{2}-\d{2}$/.test(rawUntil) ? `${rawUntil}T23:59:59.999Z` : rawUntil);
+        if (!Number.isNaN(parsedUntil.getTime())) {
+          updateData.sponsoredUntil = parsedUntil;
+        }
+      }
+    }
+    if (body.schoolName !== undefined) {
+      updateData.schoolName =
+        typeof body.schoolName === "string" && body.schoolName.trim()
+          ? body.schoolName.trim()
+          : null;
+    }
+
     if (body.awardAmount !== undefined) {
       updateData.awardAmount =
         typeof body.awardAmount === "string" && body.awardAmount.trim()

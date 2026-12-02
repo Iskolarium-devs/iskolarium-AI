@@ -117,6 +117,19 @@ export async function POST(req: Request) {
     const requestedStatus =
       typeof body?.status === "string" ? body.status.trim().toUpperCase() : "PUBLISHED";
 
+    const rawBenefitType = typeof body?.benefitType === "string" ? body.benefitType.trim().toUpperCase() : "BOTH";
+    const benefitType = ["CASH_ALLOWANCE", "TUITION_DISCOUNT", "BOTH"].includes(rawBenefitType) ? rawBenefitType : "BOTH";
+    const rawInstitutionType = typeof body?.institutionType === "string" ? body.institutionType.trim().toUpperCase() : "GENERAL";
+    const institutionType = ["SCHOOL", "GOVERNMENT", "NGO", "CORPORATE", "GENERAL"].includes(rawInstitutionType) ? rawInstitutionType : "GENERAL";
+    const schoolName = typeof body?.schoolName === "string" && body.schoolName.trim() ? body.schoolName.trim() : null;
+    const isSponsored = Boolean(body?.isSponsored);
+    const sponsorTagline = typeof body?.sponsorTagline === "string" && body.sponsorTagline.trim() ? body.sponsorTagline.trim().slice(0, 140) : null;
+    let sponsoredUntil: Date | null = null;
+    if (body?.sponsoredUntil) {
+      const rawUntil = String(body.sponsoredUntil).trim();
+      const parsedUntil = new Date(/^\d{4}-\d{2}-\d{2}$/.test(rawUntil) ? `${rawUntil}T23:59:59.999Z` : rawUntil);
+      if (!Number.isNaN(parsedUntil.getTime())) sponsoredUntil = parsedUntil;
+    }
     const requiredDocuments = parseJsonStringArray(body?.requiredDocuments).slice(0, 10);
     const customQuestions = parseJsonStringArray(body?.customQuestions).slice(0, 3);
     const autoCreateGc = Boolean(body?.autoCreateGc);
@@ -275,6 +288,12 @@ export async function POST(req: Request) {
           provider: providerLabel,
           description,
           awardAmount: awardAmount || null,
+          benefitType,
+          institutionType,
+          schoolName,
+          isSponsored: isVerified && isSponsored,
+          sponsoredUntil: isVerified && isSponsored ? sponsoredUntil : null,
+          sponsorTagline: isVerified && isSponsored ? sponsorTagline : null,
           deadlineDate,
           applicationLink,
           sourceUrl: sourceUrl || null,

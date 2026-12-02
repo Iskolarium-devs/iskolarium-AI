@@ -1,5 +1,7 @@
 "use client";
 
+import { PhAcademicFields, PhResidencyCascade } from "@/components/common/PhLocationAndAcademicFields";
+
 import React, { useEffect, useId, useRef, useState } from "react";
 import { ShieldCheckIcon } from "@/components/OutlineIcons";
 
@@ -9,6 +11,12 @@ export interface ProviderScholarshipRecord {
   provider: string;
   description: string;
   awardAmount: string | null;
+  benefitType?: string | null;
+  institutionType?: string | null;
+  schoolName?: string | null;
+  isSponsored?: boolean;
+  sponsoredUntil?: string | null;
+  sponsorTagline?: string | null;
   deadlineDate: string | null;
   applicationLink: string;
   sourceUrl: string | null;
@@ -89,6 +97,12 @@ export function ProviderScholarshipModal({
 
   const [title, setTitle] = useState("");
   const [awardAmount, setAwardAmount] = useState("");
+  const [benefitType, setBenefitType] = useState("BOTH");
+  const [institutionType, setInstitutionType] = useState("GENERAL");
+  const [schoolName, setSchoolName] = useState("");
+  const [isSponsored, setIsSponsored] = useState(false);
+  const [sponsoredUntil, setSponsoredUntil] = useState("");
+  const [sponsorTagline, setSponsorTagline] = useState("");
   const [deadlineDate, setDeadlineDate] = useState("");
   const [applicationLink, setApplicationLink] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
@@ -130,6 +144,12 @@ export function ProviderScholarshipModal({
       if (initialItem) {
         setTitle(initialItem.title);
         setAwardAmount(initialItem.awardAmount ?? "");
+        setBenefitType(initialItem.benefitType || "BOTH");
+        setInstitutionType(initialItem.institutionType || "GENERAL");
+        setSchoolName(initialItem.schoolName ?? "");
+        setIsSponsored(Boolean(initialItem.isSponsored));
+        setSponsoredUntil(initialItem.sponsoredUntil ? new Date(initialItem.sponsoredUntil).toISOString().slice(0, 10) : "");
+        setSponsorTagline(initialItem.sponsorTagline ?? "");
         setDeadlineDate(
           initialItem.deadlineDate
             ? new Date(initialItem.deadlineDate).toISOString().slice(0, 10)
@@ -168,6 +188,12 @@ export function ProviderScholarshipModal({
       } else {
         setTitle("");
         setAwardAmount("");
+        setBenefitType("BOTH");
+        setInstitutionType("GENERAL");
+        setSchoolName("");
+        setIsSponsored(false);
+        setSponsoredUntil("");
+        setSponsorTagline("");
         setDeadlineDate("");
         setApplicationLink("");
         setSourceUrl("");
@@ -245,6 +271,12 @@ export function ProviderScholarshipModal({
       const payload = {
         title: title.trim(),
         awardAmount: awardAmount.trim() || null,
+        benefitType,
+        institutionType,
+        schoolName: institutionType === "SCHOOL" ? (schoolName.trim() || null) : null,
+        isSponsored: isVerified ? isSponsored : false,
+        sponsoredUntil: isVerified && isSponsored ? (sponsoredUntil || null) : null,
+        sponsorTagline: isVerified && isSponsored ? (sponsorTagline.trim() || null) : null,
         deadlineDate: deadlineDate || null,
         applicationLink: applicationLink.trim(),
         sourceUrl: sourceUrl.trim() || null,
@@ -298,9 +330,9 @@ export function ProviderScholarshipModal({
       aria-labelledby={titleHeadingId}
       onClose={onClose}
       {...({ closedby: "any" } as Record<string, string>)}
-      className="m-auto w-[min(94vw,46rem)] max-h-[90dvh] rounded-2xl border border-[#E2E8F0] bg-white p-0 text-[#0F172A] shadow-xl overflow-y-auto"
+      className="m-auto w-[min(94vw,46rem)] max-h-[90dvh] rounded-2xl border border-[#E2E8F0] bg-white p-0 text-[#0F172A] shadow-xl overflow-hidden"
     >
-      <div className="p-6 sm:p-7 space-y-5">
+      <div className="max-h-[90dvh] overflow-y-auto overscroll-contain p-6 sm:p-7 space-y-5">
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E2E8F0]">
           <div>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#EFF6FF] text-[#0A4DA2] border border-[#BFDBFE] mb-2">
@@ -377,6 +409,106 @@ export function ProviderScholarshipModal({
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white focus:outline-none focus:border-[#0A4DA2]"
               />
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label htmlFor={`${uid}-benefit-type`} className="block text-xs font-semibold text-[#334155]">
+                  Benefit Type
+                </label>
+                <select
+                  id={`${uid}-benefit-type`}
+                  value={benefitType}
+                  onChange={(e) => setBenefitType(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white focus:outline-none focus:border-[#0A4DA2]"
+                >
+                  <option value="BOTH">Cash + Tuition Discount</option>
+                  <option value="CASH_ALLOWANCE">Cash / Stipend Only</option>
+                  <option value="TUITION_DISCOUNT">Tuition Discount Only</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor={`${uid}-institution-type`} className="block text-xs font-semibold text-[#334155]">
+                  Provider / Institution Type
+                </label>
+                <select
+                  id={`${uid}-institution-type`}
+                  value={institutionType}
+                  onChange={(e) => setInstitutionType(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white focus:outline-none focus:border-[#0A4DA2]"
+                >
+                  <option value="GENERAL">General / Other</option>
+                  <option value="SCHOOL">College / University (School Grant)</option>
+                  <option value="GOVERNMENT">Government / LGU</option>
+                  <option value="NGO">NGO / Foundation</option>
+                  <option value="CORPORATE">Corporate</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 space-y-2.5">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isSponsored}
+                  disabled={!isVerified}
+                  onChange={(e) => setIsSponsored(e.target.checked)}
+                  className="mt-0.5 rounded border-[#D97706] text-[#D97706] focus:ring-[#D97706]"
+                />
+                <span className="text-xs text-[#78350F]">
+                  <strong className="block font-semibold text-[#92400E]">
+                    Feature in Sponsored Partner Spotlight (Ad Slot)
+                  </strong>
+                  Pin this scholarship in the dedicated Featured Partner banner at the top of the student feed.
+                </span>
+              </label>
+              {isSponsored && isVerified && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                  <div className="space-y-1">
+                    <label htmlFor={`${uid}-sponsor-tagline`} className="block text-[11px] font-semibold text-[#92400E]">
+                      Spotlight Tagline (optional)
+                    </label>
+                    <input
+                      id={`${uid}-sponsor-tagline`}
+                      type="text"
+                      maxLength={140}
+                      value={sponsorTagline}
+                      onChange={(e) => setSponsorTagline(e.target.value)}
+                      placeholder="e.g. Fast-track slots open for STEM scholars"
+                      className="w-full px-3 py-2 rounded-lg border border-[#FCD34D] text-xs bg-white focus:outline-none focus:border-[#D97706]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor={`${uid}-sponsor-until`} className="block text-[11px] font-semibold text-[#92400E]">
+                      Run Spotlight Until (optional)
+                    </label>
+                    <input
+                      id={`${uid}-sponsor-until`}
+                      type="date"
+                      value={sponsoredUntil}
+                      onChange={(e) => setSponsoredUntil(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-[#FCD34D] text-xs bg-white focus:outline-none focus:border-[#D97706]"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {institutionType === "SCHOOL" && (
+              <div className="space-y-1.5">
+                <label htmlFor={`${uid}-school-name`} className="block text-xs font-semibold text-[#334155]">
+                  School / University Name
+                </label>
+                <input
+                  id={`${uid}-school-name`}
+                  type="text"
+                  value={schoolName}
+                  onChange={(e) => setSchoolName(e.target.value)}
+                  placeholder="e.g. Batangas State University, UP, DLSU"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white focus:outline-none focus:border-[#0A4DA2]"
+                />
+              </div>
+            )}
 
             <div>
               <label
@@ -688,56 +820,22 @@ export function ProviderScholarshipModal({
                 </select>
               </div>
 
-              <div>
-                <label
-                  htmlFor={`${uid}-program`}
-                  className="block text-[11px] font-semibold text-[#334155] mb-1"
-                >
-                  Target Degree Majors (comma-separated)
-                </label>
-                <input
-                  id={`${uid}-program`}
-                  type="text"
-                  value={targetProgram}
-                  onChange={(e) => setTargetProgram(e.target.value)}
-                  placeholder="e.g. BSCS, BSIT, STEM or leave blank"
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white text-xs focus:outline-none focus:border-[#0A4DA2]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor={`${uid}-city`}
-                  className="block text-[11px] font-semibold text-[#334155] mb-1"
-                >
-                  Residency / City Requirement
-                </label>
-                <input
-                  id={`${uid}-city`}
-                  type="text"
-                  value={targetCity}
-                  onChange={(e) => setTargetCity(e.target.value)}
-                  placeholder="e.g. Quezon City or blank for nationwide"
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white text-xs focus:outline-none focus:border-[#0A4DA2]"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor={`${uid}-uni`}
-                  className="block text-[11px] font-semibold text-[#334155] mb-1"
-                >
-                  Target Universities / Schools
-                </label>
-                <input
-                  id={`${uid}-uni`}
-                  type="text"
-                  value={targetUniversity}
-                  onChange={(e) => setTargetUniversity(e.target.value)}
-                  placeholder="e.g. CHED-accredited SUCs, UP, PUP (blank = nationwide)"
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white text-xs focus:outline-none focus:border-[#0A4DA2]"
-                />
-              </div>
+              <PhAcademicFields
+                program={targetProgram}
+                onProgramChange={setTargetProgram}
+                university={targetUniversity}
+                onUniversityChange={setTargetUniversity}
+                allowAny
+                compact
+                idPrefix={`${uid}-crit`}
+              />
+              <PhResidencyCascade
+                city={targetCity}
+                onCityChange={setTargetCity}
+                allowAny
+                compact
+                idPrefix={`${uid}-res`}
+              />
             </div>
           </div>
 

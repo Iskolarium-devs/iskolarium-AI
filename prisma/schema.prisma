@@ -33,6 +33,11 @@ model UserAccount {
   scoutPoints       Int                @default(0)
   activeBadge       String?
   hasEarlyAlerts    Boolean            @default(false)
+  emailDigestEnabled   Boolean           @default(true)
+  emailVerified        Boolean           @default(false)
+  emailVerifyCode      String?
+  emailVerifyExpiresAt DateTime?
+  lastDigestSentAt   DateTime?
   pinCredits        Int                @default(0)
   notifications     Notification[]
   pointTransactions PointTransaction[]
@@ -64,6 +69,9 @@ model StudentProfile {
   gwa           Float?
   university    String?
   program       String?
+  age           Int?
+  region        String?
+  province      String?
   city          String?
   incomeBracket String?
   createdAt     DateTime    @default(now())
@@ -96,6 +104,12 @@ model Scholarship {
   customQuestions     Json     @default("[]")
   providerUserId      String?
   linkedGroupId       String?
+  benefitType         String   @default("BOTH") // "CASH_ALLOWANCE" | "TUITION_DISCOUNT" | "BOTH"
+  institutionType     String   @default("GENERAL") // "SCHOOL" | "GOVERNMENT" | "NGO" | "CORPORATE" | "GENERAL"
+  schoolName          String?
+  isSponsored         Boolean  @default(false)
+  sponsoredUntil      DateTime?
+  sponsorTagline      String?
 
   criteria        MatchCriteria?
   trackers        ApplicationTracker[]

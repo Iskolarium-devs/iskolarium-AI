@@ -1,5 +1,7 @@
 "use client";
 
+import { PhAcademicFields, PhResidencyCascade } from "@/components/common/PhLocationAndAcademicFields";
+
 import React, { useEffect, useId, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { useGSAP } from "@gsap/react";
@@ -51,6 +53,9 @@ export function RoleOnboardingClient({
 
   // Student Step 02 profile state
   const [gwa, setGwa] = useState("");
+  const [age, setAge] = useState("");
+  const [region, setRegion] = useState("");
+  const [province, setProvince] = useState("");
   const [incomeBracket, setIncomeBracket] = useState("");
   const [city, setCity] = useState("");
   const [program, setProgram] = useState("");
@@ -285,7 +290,7 @@ export function RoleOnboardingClient({
   const handleStudentSubmit = async (skipProfile: boolean) => {
     setServerError("");
 
-    if (!skipProfile && !gwa.trim() && !incomeBracket && !city.trim() && !program.trim() && !university.trim()) {
+    if (!skipProfile && !gwa.trim() && !age.trim() && !incomeBracket && !city.trim() && !program.trim() && !university.trim()) {
       setServerError("Enter at least one academic detail to unlock Match %, or click \"Skip for now\" below.");
       return;
     }
@@ -302,6 +307,9 @@ export function RoleOnboardingClient({
             ? undefined
             : {
                 gwa: gwa.trim() || null,
+                age: age.trim() ? Number(age.trim()) : null,
+                region: region || null,
+                province: province || null,
                 incomeBracket: incomeBracket || null,
                 city: city.trim() || null,
                 program: program.trim() || null,
@@ -375,23 +383,20 @@ export function RoleOnboardingClient({
 
       <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
         {/* Top Context Banner */}
-        <header className="mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        {step !== "choose" && (
+<header className="mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#0A4DA2] text-[11px] font-bold uppercase tracking-wider mb-3">
               <span className="w-1.5 h-1.5 rounded-full bg-[#0A4DA2]" aria-hidden="true" />
               Account Setup · {userEmail}
             </div>
             <h1 className="text-fluid-section font-bold text-[#0F172A] tracking-tight">
-              {step === "choose"
-                ? `Welcome, ${userName.split(" ")[0]}. Choose your Iskolarium world.`
-                : step === "student-profile"
+              {step === "student-profile"
                   ? "Set up your academic profile"
                   : "Verify your scholarship organization"}
             </h1>
             <p className="text-sm text-[#475569] mt-1.5 max-w-2xl">
-              {step === "choose"
-                ? "Select how you use Iskolarium so we can tailor your workspace, tools, and permissions."
-                : step === "student-profile"
+              {step === "student-profile"
                   ? "Add your GWA, income tier, and residency to unlock personalized Match % scores — or skip for now and browse the general catalog."
                   : "Submit your official institutional details for admin review. Once verified, your published grants go straight to the live Scholar Feed."}
             </p>
@@ -399,12 +404,13 @@ export function RoleOnboardingClient({
 
           <div
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-[#E2E8F0] text-xs font-bold text-[#0A4DA2] tabular-nums-strict shrink-0 self-start sm:self-auto"
-            aria-label={`Step ${step === "choose" ? 1 : 2} of 2`}
+            aria-label="Step 2 of 2"
           >
             <span className="text-[#64748B] font-semibold">STEP</span>
-            <span>{step === "choose" ? "01 / 02" : "02 / 02"}</span>
+            <span>02 / 02</span>
           </div>
         </header>
+)}
 
         {isResubmittingRejected && (
           <div
@@ -428,204 +434,150 @@ export function RoleOnboardingClient({
         {/* Animated Step Body */}
         <div ref={stepPanelRef}>
           {step === "choose" ? (
-            <section aria-labelledby="role-selection-heading" className="space-y-6">
-              <h2 id="role-selection-heading" className="sr-only">
-                Select account role
-              </h2>
+            <section
+              aria-labelledby="role-selection-heading"
+              className="max-w-2xl mx-auto py-8 sm:py-14"
+            >
+              <div className="bg-white/90 backdrop-blur-md border border-[#E2E8F0] rounded-3xl shadow-[0_20px_60px_-20px_rgba(15,23,42,0.12)] p-7 sm:p-10 text-center space-y-8">
+                <div className="space-y-2.5">
+                  <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[11px] font-bold uppercase tracking-[0.16em] text-[#0A4DA2]">
+                    Welcome to iSkolarium
+                  </span>
+                  <h1
+                    id="role-selection-heading"
+                    className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0F172A]"
+                  >
+                    I am a...
+                  </h1>
+                  <p className="text-sm text-[#64748B]">
+                    Pick your role to enter your workspace.
+                  </p>
+                </div>
 
-              <div
-                className="role-grid-container"
-                role="radiogroup"
-                aria-label="Account role options"
-              >
-                <div className="role-grid">
-                  {/* Flashcard 01: STUDENT */}
+                <div
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5"
+                  role="radiogroup"
+                  aria-label="Account role options"
+                >
+                  {/* STUDENT CARD */}
                   <button
                     type="button"
                     role="radio"
                     aria-checked={selectedRole === "STUDENT"}
                     onClick={() => setSelectedRole("STUDENT")}
-                    className={`role-flashcard role-card-container surface-card-interactive text-left p-6 sm:p-7 flex flex-col justify-between gap-6 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0A4DA2] focus-visible:outline-offset-2 ${
+                    className={`group relative overflow-hidden rounded-2xl border-2 px-6 py-8 flex flex-col items-center justify-center gap-4 transition-all duration-200 cursor-pointer hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-[#0A4DA2] focus-visible:outline-offset-2 ${
                       selectedRole === "STUDENT"
-                        ? "border-[#0A4DA2] ring-2 ring-[#0A4DA2]/20"
-                        : "border-[#E2E8F0]"
+                        ? "border-[#0A4DA2] bg-gradient-to-b from-[#EFF6FF]/90 to-white shadow-[0_12px_30px_-10px_rgba(10,77,162,0.28)]"
+                        : "border-[#E2E8F0] bg-white hover:border-[#93C5FD] hover:shadow-md"
                     }`}
                   >
-                    <div className="space-y-4">
-                      <div className="role-card-header">
-                        <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] text-[#0A4DA2] flex items-center justify-center shrink-0">
-                          <StudentIcon className="w-6 h-6 text-current" />
-                        </div>
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#EFF6FF] text-[#0A4DA2] border border-[#BFDBFE]">
-                          For Applicants
-                        </span>
-                      </div>
+                    <div
+                      className={`absolute inset-x-0 top-0 h-1.5 transition-opacity ${
+                        selectedRole === "STUDENT"
+                          ? "bg-gradient-to-r from-[#0A4DA2] to-[#3B82F6] opacity-100"
+                          : "bg-[#BFDBFE] opacity-0 group-hover:opacity-100"
+                      }`}
+                    />
 
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-xl font-bold text-[#0F172A]">
-                            Scholar / Student
-                          </h3>
-                          <span
-                            className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                              selectedRole === "STUDENT"
-                                ? "bg-[#0A4DA2] border-[#0A4DA2] text-white"
-                                : "bg-white border-[#CBD5E1]"
-                            }`}
-                            aria-hidden="true"
-                          >
-                            {selectedRole === "STUDENT" && <CheckIcon className="w-3.5 h-3.5" />}
-                          </span>
-                        </div>
-                        <p className="text-sm text-[#475569] mt-1.5 leading-relaxed">
-                          Discover Philippine scholarships ranked specifically to your GWA, family
-                          income tier, major, and city.
-                        </p>
-                      </div>
+                    <span
+                      className={`absolute top-3.5 right-3.5 w-6 h-6 rounded-full border flex items-center justify-center transition-all ${
+                        selectedRole === "STUDENT"
+                          ? "bg-[#0A4DA2] border-[#0A4DA2] text-white scale-100"
+                          : "bg-white border-[#CBD5E1] text-transparent scale-90"
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <CheckIcon className="w-3.5 h-3.5" />
+                    </span>
 
-                      <ul className="space-y-2.5 pt-2 border-t border-[#E2E8F0] text-xs sm:text-sm text-[#334155]">
-                        <li className="flex items-start gap-2.5">
-                          <span className="mt-0.5 text-[#15803D] shrink-0" aria-hidden="true">
-                            <CheckIcon className="w-4 h-4" />
-                          </span>
-                          <span>Hybrid Predictive Match % (60% GWA + 40% Income)</span>
-                        </li>
-                        <li className="flex items-start gap-2.5">
-                          <span className="mt-0.5 text-[#15803D] shrink-0" aria-hidden="true">
-                            <CheckIcon className="w-4 h-4" />
-                          </span>
-                          <span>Personal application checklists &amp; deadline reminders</span>
-                        </li>
-                        <li className="flex items-start gap-2.5">
-                          <span className="mt-0.5 text-[#15803D] shrink-0" aria-hidden="true">
-                            <CheckIcon className="w-4 h-4" />
-                          </span>
-                          <span>Join Scholar Circles (Announcement GCs) &amp; Q&amp;A Forum</span>
-                        </li>
-                      </ul>
+                    <div
+                      className={`w-16 h-16 rounded-2xl flex items-center justify-center transition-transform duration-200 group-hover:scale-105 ${
+                        selectedRole === "STUDENT"
+                          ? "bg-[#0A4DA2] text-white shadow-md shadow-[#0A4DA2]/25"
+                          : "bg-[#EFF6FF] text-[#0A4DA2] border border-[#DBEAFE]"
+                      }`}
+                    >
+                      <StudentIcon className="w-8 h-8 text-current" />
                     </div>
 
-                    <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-between text-xs font-bold">
-                      <span className="text-[#0A4DA2]">Instant Access · Scholar World</span>
-                      <span className="text-[#64748B] tabular-nums-strict">01</span>
+                    <div className="space-y-1">
+                      <span className="block text-lg font-extrabold tracking-wide text-[#0F172A]">
+                        STUDENT
+                      </span>
+                      <span className="block text-xs text-[#64748B] leading-relaxed">
+                        Find and track scholarships matched to you
+                      </span>
                     </div>
                   </button>
 
-                  {/* Flashcard 02: PROVIDER */}
+                  {/* PROVIDER CARD */}
                   <button
                     type="button"
                     role="radio"
                     aria-checked={selectedRole === "PROVIDER"}
                     onClick={() => setSelectedRole("PROVIDER")}
-                    className={`role-flashcard role-card-container surface-card-interactive text-left p-6 sm:p-7 flex flex-col justify-between gap-6 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0A4DA2] focus-visible:outline-offset-2 ${
+                    className={`group relative overflow-hidden rounded-2xl border-2 px-6 py-8 flex flex-col items-center justify-center gap-4 transition-all duration-200 cursor-pointer hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-[#D97706] focus-visible:outline-offset-2 ${
                       selectedRole === "PROVIDER"
-                        ? "border-[#D97706] ring-2 ring-[#D97706]/20"
-                        : "border-[#E2E8F0]"
+                        ? "border-[#D97706] bg-gradient-to-b from-[#FFFBEB]/95 to-white shadow-[0_12px_30px_-10px_rgba(217,119,6,0.28)]"
+                        : "border-[#E2E8F0] bg-white hover:border-[#FCD34D] hover:shadow-md"
                     }`}
                   >
-                    <div className="space-y-4">
-                      <div className="role-card-header">
-                        <div className="w-12 h-12 rounded-2xl bg-[#FEF3C7] border border-[#FDE047] text-[#D97706] flex items-center justify-center shrink-0">
-                          <GraduationCapIcon className="w-6 h-6 text-current" />
-                        </div>
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#FEF3C7] text-[#854D0E] border border-[#FDE047]">
-                          For Organizations
-                        </span>
-                      </div>
+                    <div
+                      className={`absolute inset-x-0 top-0 h-1.5 transition-opacity ${
+                        selectedRole === "PROVIDER"
+                          ? "bg-gradient-to-r from-[#D97706] to-[#F59E0B] opacity-100"
+                          : "bg-[#FDE68A] opacity-0 group-hover:opacity-100"
+                      }`}
+                    />
 
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-xl font-bold text-[#0F172A]">
-                            Scholarship Provider
-                          </h3>
-                          <span
-                            className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                              selectedRole === "PROVIDER"
-                                ? "bg-[#D97706] border-[#D97706] text-white"
-                                : "bg-white border-[#CBD5E1]"
-                            }`}
-                            aria-hidden="true"
-                          >
-                            {selectedRole === "PROVIDER" && <CheckIcon className="w-3.5 h-3.5" />}
-                          </span>
-                        </div>
-                        <p className="text-sm text-[#475569] mt-1.5 leading-relaxed">
-                          Publish verified scholarship programs from your school, LGU, foundation, or
-                          company directly to qualified students.
-                        </p>
-                      </div>
+                    <span
+                      className={`absolute top-3.5 right-3.5 w-6 h-6 rounded-full border flex items-center justify-center transition-all ${
+                        selectedRole === "PROVIDER"
+                          ? "bg-[#D97706] border-[#D97706] text-white scale-100"
+                          : "bg-white border-[#CBD5E1] text-transparent scale-90"
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <CheckIcon className="w-3.5 h-3.5" />
+                    </span>
 
-                      <ul className="space-y-2.5 pt-2 border-t border-[#E2E8F0] text-xs sm:text-sm text-[#334155]">
-                        <li className="flex items-start gap-2.5">
-                          <span className="mt-0.5 text-[#D97706] shrink-0" aria-hidden="true">
-                            <ShieldCheckIcon className="w-4 h-4" />
-                          </span>
-                          <span>Direct live publishing once verified by Iskolarium Admin</span>
-                        </li>
-                        <li className="flex items-start gap-2.5">
-                          <span className="mt-0.5 text-[#D97706] shrink-0" aria-hidden="true">
-                            <ShieldCheckIcon className="w-4 h-4" />
-                          </span>
-                          <span>Monitor views, active student trackers &amp; reach stats</span>
-                        </li>
-                        <li className="flex items-start gap-2.5">
-                          <span className="mt-0.5 text-[#D97706] shrink-0" aria-hidden="true">
-                            <ShieldCheckIcon className="w-4 h-4" />
-                          </span>
-                          <span>Host Official Announcement GCs with pinned scholar updates</span>
-                        </li>
-                      </ul>
+                    <div
+                      className={`w-16 h-16 rounded-2xl flex items-center justify-center transition-transform duration-200 group-hover:scale-105 ${
+                        selectedRole === "PROVIDER"
+                          ? "bg-[#D97706] text-white shadow-md shadow-[#D97706]/25"
+                          : "bg-[#FEF3C7] text-[#D97706] border border-[#FDE68A]"
+                      }`}
+                    >
+                      <GraduationCapIcon className="w-8 h-8 text-current" />
                     </div>
 
-                    <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-between text-xs font-bold">
-                      <span className="text-[#854D0E]">Requires Organization Verification</span>
-                      <span className="text-[#64748B] tabular-nums-strict">02</span>
+                    <div className="space-y-1">
+                      <span className="block text-lg font-extrabold tracking-wide text-[#0F172A]">
+                        PROVIDER
+                      </span>
+                      <span className="block text-xs text-[#64748B] leading-relaxed">
+                        Publish grants and manage verified scholars
+                      </span>
                     </div>
                   </button>
                 </div>
-              </div>
 
-              {/* Action Bar */}
-              <div className="surface-card p-5 sm:p-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-                <div className="text-xs sm:text-sm text-[#475569]">
-                  {selectedRole === "STUDENT" ? (
-                    <span>
-                      Selected:{" "}
-                      <strong className="text-[#0A4DA2] font-bold">Scholar / Student</strong> —
-                      next step sets up your academic profile for Match % (optional, can skip).
-                    </span>
-                  ) : (
-                    <span>
-                      Selected:{" "}
-                      <strong className="text-[#854D0E] font-bold">Scholarship Provider</strong> —
-                      next step collects your organization verification details.
-                    </span>
-                  )}
-                </div>
-
-                {selectedRole === "STUDENT" ? (
+                <div className="pt-1">
                   <button
                     type="button"
                     onClick={() => {
                       setServerError("");
-                      setStep("student-profile");
+                      setStep(selectedRole === "STUDENT" ? "student-profile" : "provider-verify");
                     }}
-                    className="px-6 py-3 rounded-full bg-[#0A4DA2] hover:bg-[#083D82] text-white text-sm font-bold transition-colors cursor-pointer shrink-0"
+                    className={`w-full sm:w-auto min-w-[260px] px-8 py-3.5 rounded-full text-white text-sm font-bold tracking-wide shadow-md transition-all cursor-pointer ${
+                      selectedRole === "STUDENT"
+                        ? "bg-[#0A4DA2] hover:bg-[#083D82] shadow-[#0A4DA2]/25"
+                        : "bg-[#D97706] hover:bg-[#B45309] shadow-[#D97706]/25"
+                    }`}
                   >
-                    Continue to Academic Profile →
+                    {selectedRole === "STUDENT" ? "Continue as Student →" : "Continue as Provider →"}
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setServerError("");
-                      setStep("provider-verify");
-                    }}
-                    className="px-6 py-3 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white text-sm font-bold transition-colors cursor-pointer shrink-0"
-                  >
-                    Continue to Verification →
-                  </button>
-                )}
+                </div>
               </div>
             </section>
           ) : step === "student-profile" ? (
@@ -711,49 +663,40 @@ export function RoleOnboardingClient({
                       </select>
                     </div>
                   </div>
+<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="onb-age" className="block text-xs font-bold text-[#0F172A] mb-1">
+                        Age
+                      </label>
+                      <input
+                        id="onb-age"
+                        type="number"
+                        min={13}
+                        max={99}
+                        value={age}
+                        onChange={(e) => setAge(e.target.value)}
+                        placeholder="e.g. 20"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0A4DA2]"
+                      />
+                    </div>
 
-                  <div>
-                    <label htmlFor="onb-city" className="block text-xs font-bold text-[#0F172A] mb-1">
-                      City / Municipality (Residency)
-                    </label>
-                    <input
-                      id="onb-city"
-                      type="text"
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      placeholder="e.g. Batangas City, Quezon City, Cebu City"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0A4DA2]"
+                    <PhAcademicFields
+                      program={program}
+                      onProgramChange={setProgram}
+                      university={university}
+                      onUniversityChange={setUniversity}
+                      idPrefix="onb-acad"
                     />
-                  </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label htmlFor="onb-program" className="block text-xs font-bold text-[#0F172A] mb-1">
-                        Degree Program / Strand
-                      </label>
-                      <input
-                        id="onb-program"
-                        type="text"
-                        value={program}
-                        onChange={(e) => setProgram(e.target.value)}
-                        placeholder="e.g. BS Computer Engineering"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0A4DA2]"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="onb-university" className="block text-xs font-bold text-[#0F172A] mb-1">
-                        School / University
-                      </label>
-                      <input
-                        id="onb-university"
-                        type="text"
-                        value={university}
-                        onChange={(e) => setUniversity(e.target.value)}
-                        placeholder="e.g. Batangas State University"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0A4DA2]"
-                      />
-                    </div>
+                    <PhResidencyCascade
+                      city={city}
+                      onCityChange={setCity}
+                      region={region}
+                      province={province}
+                      onRegionChange={setRegion}
+                      onProvinceChange={setProvince}
+                      idPrefix="onb-res"
+                    />
                   </div>
 
                   <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">

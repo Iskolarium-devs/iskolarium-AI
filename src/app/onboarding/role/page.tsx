@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireAuth, ROLE_HOME, type UserRole } from "@/lib/role-guard";
+import { requireAuth } from "@/lib/role-guard";
 import { RoleOnboardingClient } from "@/components/onboarding/RoleOnboardingClient";
 
 export default async function RoleOnboardingPage() {
@@ -34,7 +34,7 @@ export default async function RoleOnboardingPage() {
     user.role === "PROVIDER" && user.verificationStatus === "REJECTED";
 
   if (user.hasSelectedRole && !canResubmitProvider) {
-    redirect(ROLE_HOME[user.role as UserRole] ?? "/dashboard");
+    redirect("/api/auth/sync-session");
   }
 
   return (

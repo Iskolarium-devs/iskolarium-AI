@@ -1,5 +1,7 @@
 "use client";
 
+import { PhAcademicFields, PhResidencyCascade } from "@/components/common/PhLocationAndAcademicFields";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -16,6 +18,9 @@ interface StudentProfileClientProps {
 
 export default function StudentProfileClient({ user }: StudentProfileClientProps) {
   const [gwa, setGwa] = useState("");
+  const [age, setAge] = useState("");
+  const [region, setRegion] = useState("");
+  const [province, setProvince] = useState("");
   const [university, setUniversity] = useState("");
   const [program, setProgram] = useState("");
   const [city, setCity] = useState("");
@@ -40,6 +45,9 @@ export default function StudentProfileClient({ user }: StudentProfileClientProps
         if (!data) return;
         if (data.profile) {
           setGwa(data.profile.gwa != null ? String(data.profile.gwa) : "");
+          setAge(data.profile.age != null ? String(data.profile.age) : "");
+          setRegion(data.profile.region || "");
+          setProvince(data.profile.province || "");
           setUniversity(data.profile.university || "");
           setProgram(data.profile.program || "");
           setCity(data.profile.city || "");
@@ -57,7 +65,7 @@ export default function StudentProfileClient({ user }: StudentProfileClientProps
     gwa.trim() !== "" &&
     (Number.isNaN(parsedGwa) || (parsedGwa! < 1.0 || (parsedGwa! > 5.0 && parsedGwa! < 60) || parsedGwa! > 100));
 
-  const completedFieldsCount = [gwa, university, program, city, incomeBracket].filter(
+  const completedFieldsCount = [gwa, age, university, program, city, incomeBracket].filter(
     (v) => v.trim().length > 0
   ).length;
   const completionPct = Math.round((completedFieldsCount / 5) * 100);
@@ -83,6 +91,9 @@ export default function StudentProfileClient({ user }: StudentProfileClientProps
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           gwa: gwa || null,
+          age: age ? Number(age) : null,
+          region: region || null,
+          province: province || null,
           university: university || null,
           program: program || null,
           city: city || null,
@@ -264,67 +275,41 @@ export default function StudentProfileClient({ user }: StudentProfileClientProps
             </div>
           </div>
 
-          {/* School & Degree Major */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label
-                htmlFor="input-university"
-                className="block text-xs font-semibold text-[#0F172A] mb-1.5"
-              >
-                School / University
-              </label>
-              <input
-                id="input-university"
-                name="university"
-                type="text"
-                value={university}
-                onChange={(e) => setUniversity(e.target.value)}
-                placeholder="e.g. BatStateU, PUP Manila"
-                className="w-full min-h-[44px] px-4 py-2.5 bg-white border border-[#CBD5E1] rounded-xl text-sm text-[#0F172A] placeholder-[#64748B] focus:outline-none focus:border-[#0A4DA2]"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="input-program"
-                className="block text-xs font-semibold text-[#0F172A] mb-1.5"
-              >
-                Degree Major / Program
-              </label>
-              <input
-                id="input-program"
-                name="program"
-                type="text"
-                value={program}
-                onChange={(e) => setProgram(e.target.value)}
-                placeholder="e.g. BS Computer Science"
-                className="w-full min-h-[44px] px-4 py-2.5 bg-white border border-[#CBD5E1] rounded-xl text-sm text-[#0F172A] placeholder-[#64748B] focus:outline-none focus:border-[#0A4DA2]"
-              />
-            </div>
-          </div>
-
-          {/* Residency */}
+          {/* Age */}
           <div>
-            <label
-              htmlFor="input-city"
-              className="block text-xs font-semibold text-[#0F172A] mb-1.5"
-            >
-              Residency (City / Municipality / Province)
+            <label htmlFor="input-age" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+              Age
             </label>
             <input
-              id="input-city"
-              name="city"
-              type="text"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              aria-describedby="residency-helper"
-              placeholder="e.g. Batangas City, Quezon City, Manila"
-              className="w-full min-h-[44px] px-4 py-2.5 bg-white border border-[#CBD5E1] rounded-xl text-sm text-[#0F172A] placeholder-[#64748B] focus:outline-none focus:border-[#0A4DA2]"
+              id="input-age"
+              name="age"
+              type="number"
+              min={13}
+              max={99}
+              value={age}
+              onChange={(e) => setAge(e.target.value)}
+              placeholder="e.g. 20"
+              className="w-full max-w-xs min-h-[44px] px-4 py-2.5 bg-white border border-[#CBD5E1] rounded-xl text-sm text-[#0F172A] placeholder-[#64748B] focus:outline-none focus:border-[#0A4DA2]"
             />
-            <p id="residency-helper" className="text-[11px] text-[#64748B] mt-1">
-              Checked against LGU and regional scholarship gatekeepers.
-            </p>
           </div>
+
+          <PhAcademicFields
+            program={program}
+            onProgramChange={setProgram}
+            university={university}
+            onUniversityChange={setUniversity}
+            idPrefix="prof-acad"
+          />
+
+          <PhResidencyCascade
+            city={city}
+            onCityChange={setCity}
+            region={region}
+            province={province}
+            onRegionChange={setRegion}
+            onProvinceChange={setProvince}
+            idPrefix="prof-res"
+          />
 
           {/* Form Actions */}
           <div className="pt-5 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-[#E2E8F0]">

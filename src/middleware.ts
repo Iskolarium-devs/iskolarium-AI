@@ -18,7 +18,7 @@ function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
 }
 
 // Verify JWT signature using native Web Crypto API (HMAC-SHA256)
-async function verifyJwt(token: string): Promise<{ userId: string; email: string; role: string; hasSelectedRole?: boolean } | null> {
+async function verifyJwt(token: string): Promise<{ userId: string; email: string; role: string; hasSelectedRole?: boolean; emailVerified?: boolean } | null> {
   try {
     const parts = token.split(".");
     if (parts.length !== 3) return null;
@@ -58,6 +58,38 @@ export async function middleware(request: NextRequest) {
   // Helper: resolve token once
   const token = request.cookies.get(TOKEN_COOKIE_NAME)?.value;
   const payload = token ? await verifyJwt(token) : null;
+
+  // ── /verify-email — authenticated unverified users only ──────────────────
+  if (pathname.startsWith("/verify-email")) {
+    if (!payload) {
+      return NextResponse.redirect(new URL("/login", request.url));
+    }
+    if (payload.role === "ADMIN") {
+      return NextResponse.redirect(new URL("/admin", request.url));
+    }
+    if (payload.emailVerified === true) {
+      const nextUrl = !payload.hasSelectedRole
+        ? "/onboarding/role"
+        : payload.role === "PROVIDER"
+          ? "/provider"
+          : "/";
+      return NextResponse.redirect(new URL(nextUrl, request.url));
+    }
+    return NextResponse.next();
+  }
+
+  // ── Lockdown: Force Gmail verification before onboarding or app access ───
+  if (
+    payload &&
+    payload.role !== "ADMIN" &&
+    payload.emailVerified === false &&
+    !pathname.startsWith("/verify-email") &&
+    !pathname.startsWith("/api") &&
+    pathname !== "/login" &&
+    pathname !== "/register"
+  ) {
+    return NextResponse.redirect(new URL("/verify-email", request.url));
+  }
 
   // ── Lockdown: Force role selection before accessing any app page ──────────
   if (
@@ -196,6 +228,7 @@ export const config = {
     "/rewards/:path*",
     "/pulse/:path*",
     "/provider/:path*",
+    "/verify-email/:path*",
     "/onboarding/:path*",
     "/forum/:path*",
     "/admin/:path*",

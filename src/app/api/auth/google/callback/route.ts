@@ -92,12 +92,23 @@ export async function GET(req: Request) {
         const redirectUrl = new URL("/login?error=" + encodeURIComponent("This account has been banned"), origin);
         return NextResponse.redirect(redirectUrl);
       }
+      if (!user.emailVerified) {
+        user = await prisma.userAccount.update({
+          where: { id: user.id },
+          data: {
+            emailVerified: true,
+            emailVerifyCode: null,
+            emailVerifyExpiresAt: null,
+          },
+        });
+      }
     } else {
       user = await prisma.userAccount.create({
         data: {
           name: name || email.split("@")[0],
           email,
           passwordHash: "oauth_google_authenticated",
+          emailVerified: true,
           role: "STUDENT",
           status: "ACTIVE",
         },
@@ -108,6 +119,8 @@ export async function GET(req: Request) {
       userId: user.id,
       email: user.email,
       role: user.role,
+      hasSelectedRole: user.hasSelectedRole,
+      emailVerified: true,
     });
 
     const destination =

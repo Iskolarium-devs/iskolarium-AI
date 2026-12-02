@@ -30,15 +30,19 @@ export async function PUT(req: Request) {
     }
 
     const body = await req.json();
-    const { gwa, university, program, city, incomeBracket } = body;
+    const { gwa, age, region, province, university, program, city, incomeBracket } = body;
 
     const parsedGwa = gwa !== "" && gwa != null ? parseFloat(gwa) : null;
+    const parsedAge = age !== "" && age != null && !Number.isNaN(Number(age)) ? parseInt(String(age), 10) : null;
 
     const profile = await prisma.studentProfile.upsert({
       where: { userId: user.id },
       create: {
         userId: user.id,
         gwa: parsedGwa,
+        age: parsedAge,
+        region: region ? String(region).trim() : null,
+        province: province ? String(province).trim() : null,
         university: university ? university.trim() : null,
         program: program ? program.trim() : null,
         city: city ? city.trim() : null,
@@ -46,6 +50,9 @@ export async function PUT(req: Request) {
       },
       update: {
         gwa: parsedGwa,
+        age: parsedAge,
+        region: region ? String(region).trim() : null,
+        province: province ? String(province).trim() : null,
         university: university ? university.trim() : null,
         program: program ? program.trim() : null,
         city: city ? city.trim() : null,

@@ -11,6 +11,7 @@ export interface TokenPayload {
   email: string;
   role: string;
   hasSelectedRole?: boolean;
+  emailVerified?: boolean;
 }
 
 export function hashPassword(password: string): Promise<string> {
@@ -55,6 +56,7 @@ export async function getCurrentUser() {
       status: true,
       hasSelectedRole: true,
       verificationStatus: true,
+      emailVerified: true,
       createdAt: true,
     },
   });

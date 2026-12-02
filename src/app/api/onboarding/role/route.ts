@@ -111,27 +111,15 @@ export async function POST(req: Request) {
       };
     }
 
-    const updatedUser = await prisma.userAccount.update({
-      where: { id: currentUser.id },
-      data: updateData,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        status: true,
-        hasSelectedRole: true,
-        organizationName: true,
-        organizationType: true,
-        officialWebsiteUrl: true,
-        verificationProofUrl: true,
-        verificationStatus: true,
-      },
-    });
-
     // Optional Step 2 Academic Profile save for Scholars (unless skipped)
     if (selectedRole === "STUDENT" && !body?.skipProfile && body?.studentProfile) {
       const sp = body.studentProfile;
+      const parsedAge =
+        sp.age !== "" && sp.age != null && !Number.isNaN(Number(sp.age))
+          ? parseInt(String(sp.age), 10)
+          : null;
+      const region = typeof sp.region === "string" && sp.region.trim() ? sp.region.trim() : null;
+      const province = typeof sp.province === "string" && sp.province.trim() ? sp.province.trim() : null;
       const parsedGwa =
         sp.gwa !== "" && sp.gwa != null && !Number.isNaN(Number(sp.gwa))
           ? parseFloat(String(sp.gwa))
@@ -144,14 +132,33 @@ export async function POST(req: Request) {
           ? sp.incomeBracket.toUpperCase()
           : null;
 
-      if (parsedGwa !== null || university || program || city || incomeBracket) {
+      if (parsedGwa !== null || parsedAge !== null || region || province || university || program || city || incomeBracket) {
         await prisma.studentProfile.upsert({
           where: { userId: currentUser.id },
-          create: { userId: currentUser.id, gwa: parsedGwa, university, program, city, incomeBracket },
-          update: { gwa: parsedGwa, university, program, city, incomeBracket },
+          create: { userId: currentUser.id, gwa: parsedGwa, age: parsedAge, region, province, university, program, city, incomeBracket },
+          update: { gwa: parsedGwa, age: parsedAge, region, province, university, program, city, incomeBracket },
         });
       }
     }
+
+    const updatedUser = await prisma.userAccount.update({
+      where: { id: currentUser.id },
+      data: updateData,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        status: true,
+        hasSelectedRole: true,
+        emailVerified: true,
+        organizationName: true,
+        organizationType: true,
+        officialWebsiteUrl: true,
+        verificationProofUrl: true,
+        verificationStatus: true,
+      },
+    });
 
     // Re-sign JWT cookie so middleware immediately sees the updated role & onboarding completion
     const token = signToken({
@@ -159,6 +166,7 @@ export async function POST(req: Request) {
       email: updatedUser.email,
       role: updatedUser.role,
       hasSelectedRole: true,
+      emailVerified: updatedUser.role === "ADMIN" ? true : updatedUser.emailVerified,
     });
 
     const redirectTo = updatedUser.role === "PROVIDER" ? "/provider" : "/";

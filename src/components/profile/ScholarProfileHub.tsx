@@ -1,5 +1,7 @@
 "use client";
 
+import { PhAcademicFields, PhResidencyCascade } from "@/components/common/PhLocationAndAcademicFields";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -122,6 +124,9 @@ export function ScholarProfileHub({ user }: ScholarProfileHubProps) {
 
   // Eligibility form
   const [gwa, setGwa] = useState("");
+  const [age, setAge] = useState("");
+  const [region, setRegion] = useState("");
+  const [province, setProvince] = useState("");
   const [university, setUniversity] = useState("");
   const [program, setProgram] = useState("");
   const [city, setCity] = useState("");
@@ -173,6 +178,9 @@ export function ScholarProfileHub({ user }: ScholarProfileHubProps) {
       }
       if (data.profile) {
         setGwa(data.profile.gwa != null ? String(data.profile.gwa) : "");
+        setAge(data.profile.age != null ? String(data.profile.age) : "");
+        setRegion(data.profile.region || "");
+        setProvince(data.profile.province || "");
         setUniversity(data.profile.university || "");
         setProgram(data.profile.program || "");
         setCity(data.profile.city || "");
@@ -250,10 +258,10 @@ export function ScholarProfileHub({ user }: ScholarProfileHubProps) {
       (parsedGwa! > 5.0 && parsedGwa! < 60) ||
       parsedGwa! > 100);
 
-  const completedFieldsCount = [gwa, university, program, city, incomeBracket].filter(
+  const completedFieldsCount = [gwa, age, university, program, city, incomeBracket].filter(
     (v) => v.trim().length > 0
   ).length;
-  const completionPct = Math.round((completedFieldsCount / 5) * 100);
+  const completionPct = Math.round((completedFieldsCount / 6) * 100);
 
   const handleSaveEligibility = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -274,6 +282,9 @@ export function ScholarProfileHub({ user }: ScholarProfileHubProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           gwa: gwa || null,
+          age: age ? Number(age) : null,
+          region: region || null,
+          province: province || null,
           university: university || null,
           program: program || null,
           city: city || null,
@@ -672,7 +683,7 @@ export function ScholarProfileHub({ user }: ScholarProfileHubProps) {
             </div>
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]">
               <ShieldCheckIcon className="w-3.5 h-3.5 text-current" />
-              <span>{completedFieldsCount}/5 Criteria Set</span>
+              <span>{completedFieldsCount}/6 Criteria Set</span>
             </span>
           </div>
 
@@ -725,46 +736,39 @@ export function ScholarProfileHub({ user }: ScholarProfileHubProps) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-[#0F172A] mb-1">
-                  School / University
-                </label>
-                <input
-                  type="text"
-                  value={university}
-                  onChange={(e) => setUniversity(e.target.value)}
-                  placeholder="e.g. Batangas State University"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] focus:outline-none focus:border-[#0A4DA2]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#0F172A] mb-1">
-                  Degree Major / Program
-                </label>
-                <input
-                  type="text"
-                  value={program}
-                  onChange={(e) => setProgram(e.target.value)}
-                  placeholder="e.g. BS Computer Engineering"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] focus:outline-none focus:border-[#0A4DA2]"
-                />
-              </div>
-            </div>
-
             <div>
-              <label className="block text-xs font-bold text-[#0F172A] mb-1">
-                Residency (City / Municipality / Province)
+              <label htmlFor="hub-age" className="block text-xs font-bold text-[#0F172A] mb-1">
+                Age
               </label>
               <input
-                type="text"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                placeholder="e.g. Batangas City"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] focus:outline-none focus:border-[#0A4DA2]"
+                id="hub-age"
+                type="number"
+                min={13}
+                max={99}
+                value={age}
+                onChange={(e) => setAge(e.target.value)}
+                placeholder="e.g. 20"
+                className="w-full sm:max-w-[200px] px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] focus:outline-none focus:border-[#0A4DA2]"
               />
             </div>
+
+            <PhAcademicFields
+              program={program}
+              onProgramChange={setProgram}
+              university={university}
+              onUniversityChange={setUniversity}
+              idPrefix="hub-acad"
+            />
+
+            <PhResidencyCascade
+              city={city}
+              onCityChange={setCity}
+              region={region}
+              province={province}
+              onRegionChange={setRegion}
+              onProvinceChange={setProvince}
+              idPrefix="hub-res"
+            />
 
             <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#E2E8F0]">
               <button
